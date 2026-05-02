@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "SPLURGE"
+version = "1.0.0"
+id = "artifacts/splurge"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22073
+
+[services.development]
+run = "pnpm --filter @workspace/splurge run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/splurge", "run", "build" ]
+publicDir = "artifacts/splurge/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22073"
+BASE_PATH = "/"

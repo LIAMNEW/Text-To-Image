@@ -1,0 +1,120 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+
+export type Vibe = {
+  luxury: number;
+  social: number;
+  nature: number;
+  urban: number;
+  adventure: number;
+  calm: number;
+};
+
+export type Scope = "local" | "national" | "international";
+export type CategorySeed = "blended" | "holiday" | "shopping" | "experiences" | "cars";
+
+export const ZERO_VIBE: Vibe = {
+  luxury: 0,
+  social: 0,
+  nature: 0,
+  urban: 0,
+  adventure: 0,
+  calm: 0,
+};
+
+type ReceiptItem = {
+  id: number;
+  title: string;
+  price: number;
+  currency: string;
+  category: string;
+  location: string;
+};
+
+type Receipt = {
+  items: ReceiptItem[];
+  subtotal: number;
+  remainder: number;
+  currency: string;
+  narrative: string;
+};
+
+type State = {
+  budget: number;
+  scope: Scope;
+  category: CategorySeed;
+  vibe: Vibe;
+  vibeCount: number;
+  rightSwiped: number[];
+  receipt: Receipt | null;
+  setBudget: (n: number) => void;
+  setScope: (s: Scope) => void;
+  setCategory: (c: CategorySeed) => void;
+  addVibe: (v: Vibe) => void;
+  resetVibe: () => void;
+  pushRight: (id: number) => void;
+  removeRight: (id: number) => void;
+  setReceipt: (r: Receipt | null) => void;
+  reset: () => void;
+};
+
+export const useStore = create<State>()(
+  persist(
+    (set) => ({
+      budget: 0,
+      scope: "national",
+      category: "blended",
+      vibe: { ...ZERO_VIBE },
+      vibeCount: 0,
+      rightSwiped: [],
+      receipt: null,
+      setBudget: (n) => set({ budget: n }),
+      setScope: (s) => set({ scope: s }),
+      setCategory: (c) => set({ category: c }),
+      addVibe: (v) =>
+        set((state) => {
+          const merged: Vibe = { ...state.vibe };
+          (Object.keys(merged) as (keyof Vibe)[]).forEach((k) => {
+            merged[k] = merged[k] + v[k];
+          });
+          return { vibe: merged, vibeCount: state.vibeCount + 1 };
+        }),
+      resetVibe: () => set({ vibe: { ...ZERO_VIBE }, vibeCount: 0 }),
+      pushRight: (id) =>
+        set((state) => ({
+          rightSwiped: state.rightSwiped.includes(id)
+            ? state.rightSwiped
+            : [...state.rightSwiped, id],
+        })),
+      removeRight: (id) =>
+        set((state) => ({ rightSwiped: state.rightSwiped.filter((x) => x !== id) })),
+      setReceipt: (r) => set({ receipt: r }),
+      reset: () =>
+        set({
+          budget: 0,
+          scope: "national",
+          category: "blended",
+          vibe: { ...ZERO_VIBE },
+          vibeCount: 0,
+          rightSwiped: [],
+          receipt: null,
+        }),
+    }),
+    { name: "splurge-state" },
+  ),
+);
+
+export function normalizedVibe(v: Vibe, count: number): Vibe {
+  if (count === 0) return { ...ZERO_VIBE };
+  const out = { ...v };
+  (Object.keys(out) as (keyof Vibe)[]).forEach((k) => {
+    out[k] = out[k] / count;
+  });
+  return out;
+}
+
+export function formatMoney(n: number, currency = "AUD"): string {
+  const symbol = currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "GBP" ? "£" : "$";
+  const rounded = Math.round(n);
+  return `${symbol}${rounded.toLocaleString("en-AU")}`;
+}

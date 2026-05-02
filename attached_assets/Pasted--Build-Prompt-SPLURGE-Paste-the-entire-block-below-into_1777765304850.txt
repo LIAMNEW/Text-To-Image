@@ -1,0 +1,252 @@
+# Build Prompt: SPLURGE
+
+Paste the entire block below into Replit's agent. It's structured so the agent can execute top-down without needing clarification.
+
+---
+
+## PROJECT BRIEF
+
+Build a web app called **SPLURGE** — a Tinder-style swipe app that inverts shopping. Instead of "what do you want?" it asks "what can you afford right now?" The user enters a budget, picks a vibe via mood-board swipes (no forms), then swipes through real, currently-available holidays, products, experiences, and cars within their means. At the end they hit one button — **"Spend It"** — and the app returns the optimal combination of their right-swipes that maxes their budget across categories, generating a beautiful receipt-style artifact they can share.
+
+This is built for the Replit 10-year buildathon. The goal is judges' pick. Every decision should optimize for: (1) a 30-second demo moment that lands, (2) Awwwards-tier visual quality, (3) shareability.
+
+**Do not make this look like Tinder.** Tinder is glossy and loud. SPLURGE should feel like a private members' club app: editorial typography, generous whitespace, paper textures, a single accent color, soft physics. Reference points: Cereal magazine, Aesop, Robinhood Gold, Linear's marketing site, Kinfolk.
+
+---
+
+## STACK
+
+- **Frontend:** Next.js 14 (App Router) + TypeScript + Tailwind CSS
+- **Animation:** Framer Motion (for swipe physics, card transitions, page transitions)
+- **State:** Zustand (lightweight, good for swipe stack + session state)
+- **Database:** SQLite via Prisma (file-based, zero-config on Replit) — seeded with curated inventory at build time
+- **AI:** Anthropic Claude API (claude-sonnet-4-5) for the "Spend It" optimization and the receipt copywriting. Use environment variable `ANTHROPIC_API_KEY`.
+- **Fonts:** Self-host. Pair a serif display face (use **Fraunces** from Google Fonts as a free GT Super substitute) with a clean grotesk (**Inter** or **Geist**). Numerals must be tabular.
+- **Icons:** Lucide React, used very sparingly. Most "icons" should be typographic (a single character, an em-dash, a bullet).
+
+---
+
+## DESIGN SYSTEM — STRICT
+
+**Colors** (use these exact values; no others):
+- Background: `#F4F1EB` (warm paper, not white)
+- Ink (primary text): `#1A1814` (near-black with warmth, not pure black)
+- Accent: `#D9412E` (one single red, used for: right-swipe glow, Spend It button, receipt stamps)
+- Mute: `#8A8478` (warm grey, for secondary text)
+- Card: `#FFFFFF` with a 4% noise texture overlay (use SVG noise filter)
+
+**Typography:**
+- Display (Fraunces, weight 300, optical size 144): used for prices, the budget input, and one or two headline moments only
+- Body (Inter, weight 400): everything else
+- Caption (Inter, weight 500, uppercase, letter-spacing 0.12em, size 11px): for labels, categories, metadata
+- All numerals must be tabular (`font-feature-settings: "tnum"`)
+- Prices use Fraunces and should feel *generous* — never small
+
+**Layout principles:**
+- Whitespace is the design. Default padding is 32px minimum on mobile, 64px on desktop.
+- One thing per screen. Never crowd.
+- Cards have subtle shadows: `0 1px 2px rgba(26,24,20,0.04), 0 12px 40px rgba(26,24,20,0.06)` — soft, atmospheric, not floating-on-Material.
+- Borders are 1px `rgba(26,24,20,0.08)` — barely there.
+
+**Motion:**
+- Page transitions: 600ms, custom cubic-bezier `[0.32, 0.72, 0, 1]` (sharp out, gentle in)
+- Card swipe: physics-based via Framer Motion's `useDragControls`, with rotation tied to drag x-position (max 18deg)
+- Hover states are slow — 400ms transitions, never snappy
+- Nothing bounces. Nothing pulses. Restraint.
+
+---
+
+## USER FLOW (5 SCREENS)
+
+### Screen 1 — Threshold
+
+Single screen, centered. Top: caption "SPLURGE". Middle: the prompt "How much do you have?" in Fraunces, large. A single inline input that accepts a number. As the user types, the digits render in Fraunces at 120px, perfectly tabular. Below the input, a tiny caption animates in: "AUD" (or detect locale). Below that, two pill toggles: location scope (`Local · National · International`) and a category seed (`Holiday · Shopping · Experiences · Cars · Blended`). Default to Blended.
+
+Bottom: a single text link "Begin" that's only enabled once a number is entered. No button chrome — just the word, with a 1px underline that slides in on hover.
+
+No instructions. No tooltips. The screen explains itself.
+
+### Screen 2 — Calibration (Mood Swipes)
+
+5 full-bleed images appear one at a time. Caption at top: "01 / 05". User taps left (not for me) or right (yes) — or swipes. Images are aesthetic moodboard pulls, e.g.:
+1. A minimalist Japanese onsen
+2. A neon Berlin nightclub
+3. A Tuscan farmhouse table at golden hour
+4. A New York rooftop with skyline
+5. A surf shack in Byron Bay
+
+(Pre-seed 15 images, randomly serve 5. Source from Unsplash with attribution baked in — use the Unsplash Source URL pattern, no API needed for MVP.)
+
+These swipes generate a hidden vector profile (`{ luxury: 0.7, social: 0.3, nature: 0.8, urban: 0.2, ... }`) used to weight inventory ranking. Don't show this to the user. The vibe is "we just *know* you now."
+
+### Screen 3 — The Stack (core experience)
+
+Full screen, single card centered. Card shows:
+- Hero image (full-bleed top 60% of card)
+- Caption strip with category (`HOLIDAY` or `EXPERIENCE`, etc.)
+- Title (Fraunces, 32px, max 2 lines)
+- One-line description (Inter, 14px, mute color)
+- Price (Fraunces, 48px, bottom-right of card, with currency caption above)
+- Tiny location line ("Ubud, Bali" or "Surry Hills, Sydney")
+
+Beneath the card, a subtle progress indicator showing how much of their budget is currently committed to right-swipes (a thin horizontal line that fills with the accent color, with the running total in tabular numerals).
+
+**Swipe interactions:**
+- Drag right: card glows accent red, on release flies off-screen with rotation; haptic-style "saved" caption flashes
+- Drag left: card desaturates, on release flies off-screen
+- Swipe up: card flips to show *more* (longer description, why it matched their vibe)
+- Tap: same as swipe up
+
+After every 5 swipes, a soft transition — a horizontal rule appears with a category label like "— A different kind of want —" — and the next card is from a different category (this is the blended-mode whiplash effect, the dopamine engine).
+
+A floating count in the top-right shows "12 saved · $3,847 of $5,000" in tabular numerals.
+
+A small text link bottom-center: "Spend It →" appears once they have at least 3 right-swipes.
+
+### Screen 4 — Spend It (the moment)
+
+This is the screen that wins the demo.
+
+User taps "Spend It". A full-screen transition: the screen goes ink-black, a single line of Fraunces fades in: "Composing your day." The Anthropic API is called with the user's right-swipes + their budget. Claude returns the optimal combination that maxes their budget without exceeding it, plus a one-paragraph piece of copy that narrates the bundle as if it were a day or a chapter of their life.
+
+After ~1.5 seconds the screen fades to a **receipt**. The receipt is the artifact:
+
+- Top: caption "SPLURGE — A RECORD OF GOOD DECISIONS", date in caption type
+- Middle: each item line: title left, price right, dotted leader between (real receipt typography — use a CSS leader trick with `::before` pseudo-element and dot-fill)
+- Subtotal, "remainder" (not "change" — *remainder*) at the bottom, in Fraunces
+- A short paragraph (the AI-generated narrative) below in italic Fraunces
+- A small accent-red stamp that says "WELL SPENT" rotated 8deg
+- Two actions: "Save as image" (uses html2canvas to export a PNG) and "Begin again"
+
+This receipt is what gets screenshotted and posted. Make sure the export is high-resolution and exactly matches what's on screen (test this thoroughly).
+
+### Screen 5 — Vault (optional, low-priority)
+
+If time permits, a `/vault` route shows past receipts as a stacked archive. Skip if behind schedule.
+
+---
+
+## DATA — CURATED INVENTORY
+
+Do **not** scrape live. Pre-seed a SQLite database with ~400 real, currently-available items at build time. Schema:
+
+```prisma
+model Item {
+  id          String   @id @default(cuid())
+  category    String   // "holiday" | "shopping" | "experience" | "car"
+  title       String
+  description String
+  price       Float
+  currency    String   @default("AUD")
+  location    String   // "Sydney" | "International" | "Bali, Indonesia"
+  scope       String   // "local" | "national" | "international"
+  imageUrl    String
+  externalUrl String?  // link out to real listing
+  vibeVector  Json     // { luxury, social, nature, urban, adventure, calm }
+  createdAt   DateTime @default(now())
+}
+```
+
+**Inventory sourcing strategy (do this first, hour 1-2):**
+
+Generate the seed data via Claude. Run a one-time script (`prisma/seed.ts`) that prompts Claude to output 100 items per category as JSON, with realistic prices anchored to AUD, real-sounding titles, real Australian and international locations, and plausible Unsplash image URLs. Then manually spot-check and tweak 20-30 items to make sure the price ranges feel right ($50-$50,000 spread) and the headline items (the ones most likely to appear in a demo) are real and verifiable.
+
+Better fallback: hard-code 30-50 *definitely real* items as the "guaranteed demo set" — things like a real Qantas Sydney→Bali return at a known price, a real PS5 at JB Hi-Fi price, a real Bondi pottery class. These show up first in the demo so the judges see real-feeling stuff.
+
+Image sourcing: use Unsplash's source URL pattern (`https://source.unsplash.com/featured/?bali,beach`) for free, no-API images. Cache them.
+
+---
+
+## ALGORITHM — RANKING & SPEND IT
+
+**Card ranking** (Screen 3):
+- Filter inventory by: `price <= remaining_budget` AND `scope matches user selection` AND `category matches if not blended`
+- Score each item: `cosine_similarity(item.vibeVector, user.vibeVector) * 0.7 + price_fit_score * 0.3`
+- `price_fit_score` = how well the price uses the budget (sweet spot is 15-40% of total budget per item — small enough to combine, big enough to feel substantive)
+- Serve in descending score order, but inject a category-shuffle every 5 cards for the whiplash effect
+
+**Spend It optimization** (Screen 4):
+- Pass right-swiped items + remaining budget to Claude
+- System prompt: "You are a curator composing a meaningful combination from these items. The user has $X. Select a subset whose total is as close to $X as possible without exceeding it. Maximize variety across categories. Return JSON: `{ selectedIds: string[], narrative: string }`. The narrative is one paragraph, present-tense, second-person, ~50 words. Tone: knowing, slightly wry, quietly indulgent — like a good sommelier describing a bottle. Never use the words 'imagine', 'dream', 'experience', or 'journey'. Never moralize about spending. Be specific, sensory, and brief. End on a small, concrete detail."
+- Use Claude's structured output / JSON mode
+- Render the result on the receipt
+
+**Fallback if API fails:** local greedy knapsack algorithm + a templated narrative. Don't let the demo break.
+
+---
+
+## BUILD ORDER (24 HOURS)
+
+**Hour 0–2: Spine**
+- Next.js + Tailwind + Prisma + SQLite scaffolded
+- Fonts loaded, design tokens in `tailwind.config.ts`
+- Empty 5 routes stubbed
+
+**Hour 2–6: Inventory**
+- Seed script that generates 400 items via Claude
+- Spot-check + hardcode 30-item guaranteed demo set
+- Verify images load
+
+**Hour 6–10: Screens 1 + 2**
+- Threshold screen with the input choreography
+- Calibration mood-swipes with vibe vector capture
+- Page transitions feel right
+
+**Hour 10–16: Screen 3 (the Stack)**
+- Card component with full visual polish
+- Framer Motion swipe physics dialed in (this is where the app lives or dies — spend time)
+- Ranking algorithm wired up
+- Running total + saved count
+- Category-shuffle whiplash transitions
+
+**Hour 16–20: Screen 4 (Spend It + Receipt)**
+- API route for optimization
+- Receipt component, including the dotted leaders, the stamp, the export-to-PNG
+- Test the demo flow end to end
+
+**Hour 20–23: Polish**
+- Page transitions
+- Empty states (what if you swipe left on everything?)
+- Mobile responsive (this *must* work flawlessly on mobile — judges will pick up a phone)
+- Loading states for the Spend It screen (the "Composing your day" moment must feel intentional)
+
+**Hour 23–24: Demo prep**
+- Pre-load a clean session with a known good outcome
+- Record a 60-second screen capture as backup
+- Deploy
+
+---
+
+## ACCEPTANCE CHECKS BEFORE SUBMISSION
+
+- [ ] Can a stranger use it without instructions? (No tooltips, no onboarding text.)
+- [ ] Does the Spend It receipt look good as a screenshot? (Test on iPhone, test on desktop.)
+- [ ] Do the prices feel real? (Spot-check 10 random items against actual listings.)
+- [ ] Is the swipe physics satisfying? (You should *want* to keep swiping.)
+- [ ] Does it look nothing like Tinder? (If it does, redesign.)
+- [ ] Mobile-perfect? (This is non-negotiable.)
+- [ ] Does the demo work offline / with API down? (Fallback path must exist.)
+
+---
+
+## FORBIDDEN
+
+- No gradients (except possibly one very subtle paper-texture noise overlay)
+- No emojis anywhere in the UI
+- No rounded corners larger than 4px (cards are slightly rounded; nothing else)
+- No drop-shadow on text
+- No "AI ✨" branding or sparkle icons
+- No purple
+- No card "stack" visible behind the active card (Tinder cliché — show only one card)
+- No progress bars with animated stripes
+- No modal popups for anything other than the Spend It transition
+
+---
+
+## NORTH STAR
+
+If a judge picks this up, swipes for 30 seconds, hits Spend It, watches the receipt compose, and screenshots it — you've won. Build toward that single moment. Cut anything that doesn't serve it.
+
+---
+
+End of brief. Build it.

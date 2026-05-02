@@ -3,20 +3,23 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: SPLURGE API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: items
+    description: Inventory items
+  - name: spend
+    description: Spend optimization
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +27,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /calibration:
+    get:
+      operationId: getCalibrationImages
+      tags: [items]
+      summary: Get mood calibration images
+      responses:
+        "200":
+          description: List of mood images
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MoodImage"
+  /stack:
+    post:
+      operationId: getStack
+      tags: [items]
+      summary: Get a ranked stack of items based on user vibe and budget
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StackRequest"
+      responses:
+        "200":
+          description: Ranked items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Item"
+  /spend:
+    post:
+      operationId: composeSpend
+      tags: [spend]
+      summary: Compose the optimal bundle from right-swiped items
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpendRequest"
+      responses:
+        "200":
+          description: Composed receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpendResponse"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +88,159 @@ components:
           type: string
       required:
         - status
-
+    VibeVector:
+      type: object
+      properties:
+        luxury:
+          type: number
+        social:
+          type: number
+        nature:
+          type: number
+        urban:
+          type: number
+        adventure:
+          type: number
+        calm:
+          type: number
+      required:
+        - luxury
+        - social
+        - nature
+        - urban
+        - adventure
+        - calm
+    MoodImage:
+      type: object
+      properties:
+        id:
+          type: string
+        imageUrl:
+          type: string
+        caption:
+          type: string
+        vibe:
+          $ref: "#/components/schemas/VibeVector"
+      required:
+        - id
+        - imageUrl
+        - caption
+        - vibe
+    Item:
+      type: object
+      properties:
+        id:
+          type: integer
+        category:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        price:
+          type: number
+        currency:
+          type: string
+        location:
+          type: string
+        scope:
+          type: string
+        imageUrl:
+          type: string
+        externalUrl:
+          type: ["string", "null"]
+        vibeVector:
+          $ref: "#/components/schemas/VibeVector"
+        whyItMatched:
+          type: ["string", "null"]
+      required:
+        - id
+        - category
+        - title
+        - description
+        - price
+        - currency
+        - location
+        - scope
+        - imageUrl
+        - vibeVector
+    StackRequest:
+      type: object
+      properties:
+        budget:
+          type: number
+        remaining:
+          type: number
+        scope:
+          type: string
+        category:
+          type: string
+        vibe:
+          $ref: "#/components/schemas/VibeVector"
+        excludeIds:
+          type: array
+          items:
+            type: integer
+        limit:
+          type: integer
+      required:
+        - budget
+        - remaining
+        - scope
+        - category
+        - vibe
+    SpendRequest:
+      type: object
+      properties:
+        budget:
+          type: number
+        itemIds:
+          type: array
+          items:
+            type: integer
+      required:
+        - budget
+        - itemIds
+    SpendLineItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        price:
+          type: number
+        currency:
+          type: string
+        category:
+          type: string
+        location:
+          type: string
+      required:
+        - id
+        - title
+        - price
+        - currency
+        - category
+        - location
+    SpendResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpendLineItem"
+        subtotal:
+          type: number
+        remainder:
+          type: number
+        currency:
+          type: string
+        narrative:
+          type: string
+      required:
+        - items
+        - subtotal
+        - remainder
+        - currency
+        - narrative
