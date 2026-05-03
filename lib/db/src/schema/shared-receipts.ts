@@ -46,7 +46,7 @@ export const sharedReceiptItemSchema = z.object({
   category: z.string().max(40),
   location: z.string().max(120).optional().nullable(),
   externalUrl: httpUrlSchema.optional().nullable(),
-  priceSource: z.string().max(20).optional(),
+  priceSource: z.string().max(20).optional().nullable(),
   lastVerifiedAt: z.string().optional().nullable(),
 });
 
