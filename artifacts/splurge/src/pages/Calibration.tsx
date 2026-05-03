@@ -71,7 +71,33 @@ export default function Calibration() {
               Try again →
             </button>
           </div>
-        ) : isLoading || !current ? (
+        ) : isLoading ? (
+          <div className="serif text-[24px] text-mute">Loading the room…</div>
+        ) : images.length === 0 ? (
+          <div className="text-center">
+            <div className="serif-it text-[24px] text-mute mb-3">
+              The room is empty tonight.
+            </div>
+            <div className="text-[13px] text-mute mb-6">
+              Calibration images didn't load. You can try again or skip
+              straight to the stack.
+            </div>
+            <div className="flex items-center justify-center gap-6">
+              <button
+                onClick={() => refetch()}
+                className="serif-it text-[16px] border-b border-ink hover:border-accent hover:text-accent"
+              >
+                Try again →
+              </button>
+              <button
+                onClick={() => setLocation("/stack")}
+                className="eyebrow text-mute hover:text-ink"
+              >
+                Skip calibration →
+              </button>
+            </div>
+          </div>
+        ) : !current ? (
           <div className="serif text-[24px] text-mute">Loading the room…</div>
         ) : (
           <AnimatePresence mode="wait">

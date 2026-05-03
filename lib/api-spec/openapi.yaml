@@ -128,8 +128,22 @@ components:
       properties:
         status:
           type: string
+          enum: [ok, degraded]
+        checks:
+          type: object
+          properties:
+            db:
+              type: string
+              enum: [ok, fail]
+            anthropic:
+              type: string
+              enum: [ok, fail]
+          required:
+            - db
+            - anthropic
       required:
         - status
+        - checks
     VibeVector:
       type: object
       properties:

@@ -15,17 +15,12 @@ export default function Spend() {
 
   const tryCompose = () => {
     setErrored(false);
-    const start = Date.now();
     compose.mutate(
       { data: { budget, itemIds } },
       {
         onSuccess: (data) => {
-          const elapsed = Date.now() - start;
-          const wait = Math.max(0, 1600 - elapsed);
-          setTimeout(() => {
-            setReceipt(data);
-            setLocation("/receipt");
-          }, wait);
+          setReceipt(data);
+          setLocation("/receipt");
         },
         onError: () => setErrored(true),
       },

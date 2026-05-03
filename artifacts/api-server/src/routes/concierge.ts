@@ -16,22 +16,6 @@ interface ParsedItem {
   imageUrl?: string | null;
 }
 
-const FALLBACK_IMAGES: Record<string, string> = {
-  shopping:
-    "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&q=80&auto=format&fit=crop",
-  experiences:
-    "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=1200&q=80&auto=format&fit=crop",
-  holiday:
-    "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=1200&q=80&auto=format&fit=crop",
-  cars: "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1200&q=80&auto=format&fit=crop",
-  food: "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=1200&q=80&auto=format&fit=crop",
-};
-
-function imageFor(category: string): string {
-  const k = category.toLowerCase();
-  return FALLBACK_IMAGES[k] ?? FALLBACK_IMAGES.experiences;
-}
-
 const ALLOWED_CATEGORIES = new Set([
   "shopping",
   "experiences",
@@ -39,6 +23,28 @@ const ALLOWED_CATEGORIES = new Set([
   "cars",
   "food",
 ]);
+
+// Reject obviously fake / placeholder hosts. We can't realistically
+// HEAD-check every link inside a request budget, but we can refuse the
+// model's known fabrications (example.com, localhost, bare IPs, etc.)
+// and let the UI render "No direct link" rather than a guaranteed 404.
+const URL_HOST_BLOCKLIST = /(^|\.)(example\.com|example\.org|test\.com|localhost)$/i;
+
+function isPlausibleExternalUrl(raw: unknown): raw is string {
+  if (typeof raw !== "string") return false;
+  if (!/^https?:\/\//i.test(raw)) return false;
+  try {
+    const u = new URL(raw);
+    if (!u.hostname || URL_HOST_BLOCKLIST.test(u.hostname)) return false;
+    // Hostname must look like a real domain (contain a dot, not be a
+    // bare IP, not be a single label).
+    if (!u.hostname.includes(".")) return false;
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function sanitizeItem(it: ParsedItem, idx: number, cur: string) {
   const id = (it.id && typeof it.id === "string" ? it.id : `c-${Date.now()}-${idx}`).slice(0, 60);
@@ -53,33 +59,40 @@ function sanitizeItem(it: ParsedItem, idx: number, cur: string) {
     price: Math.round(price),
     currency: it.currency || cur,
     location: String(it.location || "").slice(0, 80),
-    externalUrl:
-      typeof it.externalUrl === "string" && /^https?:\/\//.test(it.externalUrl)
-        ? it.externalUrl
-        : null,
-    imageUrl:
-      typeof it.imageUrl === "string" && /^https?:\/\//.test(it.imageUrl)
-        ? it.imageUrl
-        : imageFor(category),
+    // Server-validate URLs. If the model returned something we can't
+    // verify as a plausible deep link, drop it — the UI shows
+    // "No direct link" instead of producing a guaranteed 404.
+    externalUrl: isPlausibleExternalUrl(it.externalUrl) ? (it.externalUrl as string) : null,
+    // Concierge items deliberately ship without an imageUrl. The
+    // editorial card uses a typographic placeholder so each item gets
+    // a distinct identity instead of five shared Unsplash heroes.
+    imageUrl: null,
   };
 }
 
+// Greedy budget fit. Items arrive in priority order (most important
+// first) per the prompt contract. We accept items in order while they
+// fit; if the headline anchor alone busts the budget, we skip it and
+// keep the cheaper top-ups so the member always sees a composed day
+// rather than nothing. Falls back to the single cheapest item if even
+// one top-up would have fit but the loop above skipped everything.
 function enforceBudget<T extends { price: number }>(
   items: T[],
   budget: number | null | undefined,
 ): T[] {
   if (!budget || budget <= 0) return items;
-  let kept = items.slice();
-  let total = kept.reduce((s, i) => s + i.price, 0);
-  while (total > budget && kept.length > 1) {
-    const popped = kept[kept.length - 1];
-    kept = kept.slice(0, -1);
-    total -= popped.price;
+  if (items.length === 0) return items;
+  const kept: T[] = [];
+  let total = 0;
+  for (const item of items) {
+    if (total + item.price <= budget) {
+      kept.push(item);
+      total += item.price;
+    }
   }
-  if (kept.length === 1 && kept[0].price > budget) {
-    kept = [];
-  }
-  return kept;
+  if (kept.length > 0) return kept;
+  const cheapest = items.slice().sort((a, b) => a.price - b.price)[0];
+  return cheapest && cheapest.price <= budget ? [cheapest] : [];
 }
 
 function buildPrompt(input: {

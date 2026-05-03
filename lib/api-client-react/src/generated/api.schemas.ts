@@ -5,8 +5,38 @@
  * SPLURGE API
  * OpenAPI spec version: 0.1.0
  */
+export type HealthStatusStatus =
+  (typeof HealthStatusStatus)[keyof typeof HealthStatusStatus];
+
+export const HealthStatusStatus = {
+  ok: "ok",
+  degraded: "degraded",
+} as const;
+
+export type HealthStatusChecksDb =
+  (typeof HealthStatusChecksDb)[keyof typeof HealthStatusChecksDb];
+
+export const HealthStatusChecksDb = {
+  ok: "ok",
+  fail: "fail",
+} as const;
+
+export type HealthStatusChecksAnthropic =
+  (typeof HealthStatusChecksAnthropic)[keyof typeof HealthStatusChecksAnthropic];
+
+export const HealthStatusChecksAnthropic = {
+  ok: "ok",
+  fail: "fail",
+} as const;
+
+export type HealthStatusChecks = {
+  db: HealthStatusChecksDb;
+  anthropic: HealthStatusChecksAnthropic;
+};
+
 export interface HealthStatus {
-  status: string;
+  status: HealthStatusStatus;
+  checks: HealthStatusChecks;
 }
 
 export interface VibeVector {

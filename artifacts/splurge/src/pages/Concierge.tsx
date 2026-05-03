@@ -440,7 +440,7 @@ export default function Concierge() {
                             <p className="text-[13px] text-ink/70 mt-1 leading-snug">
                               {it.description}
                             </p>
-                            {it.externalUrl && (
+                            {it.externalUrl ? (
                               <a
                                 href={it.externalUrl}
                                 target="_blank"
@@ -451,6 +451,10 @@ export default function Concierge() {
                                   ? `Open at ${merchantOf(it.externalUrl)} →`
                                   : "Open →"}
                               </a>
+                            ) : (
+                              <div className="eyebrow text-mute mt-2">
+                                No direct link · search the merchant
+                              </div>
                             )}
                           </div>
                           <div className="text-right num">

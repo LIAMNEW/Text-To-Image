@@ -19,21 +19,29 @@ const CATEGORIES: { v: CategorySeed; label: string }[] = [
 
 export default function Threshold() {
   const [, setLocation] = useLocation();
-  const reset = useStore((s) => s.reset);
   const setBudget = useStore((s) => s.setBudget);
   const setScope = useStore((s) => s.setScope);
   const setCategory = useStore((s) => s.setCategory);
   const scope = useStore((s) => s.scope);
   const category = useStore((s) => s.category);
   const watchingCount = useStore((s) => s.watching.length);
-  const [raw, setRaw] = useState("");
+  const persistedBudget = useStore((s) => s.budget);
+  // Seed the local input from the persisted store budget so a user
+  // returning via Back from /calibration sees their previous figure
+  // instead of an empty field.
+  const [raw, setRaw] = useState(() =>
+    persistedBudget > 0 ? String(persistedBudget) : "",
+  );
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    reset();
+    // Do NOT reset() on every mount — that wipes a user's swipes/budget
+    // when they hit Back from /calibration. The store is only reset
+    // explicitly via the Receipt page's "Begin again" or when the user
+    // changes the budget below.
     const t = setTimeout(() => inputRef.current?.focus(), 400);
     return () => clearTimeout(t);
-  }, [reset]);
+  }, []);
 
   const numeric = Number(raw.replace(/[^0-9]/g, ""));
   const valid = numeric >= 50;

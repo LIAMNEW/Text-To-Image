@@ -33,6 +33,7 @@ export default function Discounts() {
   const addWatching = useStore((s) => s.addWatching);
   const removeWatching = useStore((s) => s.removeWatching);
   const setReceipt = useStore((s) => s.setReceipt);
+  const reset = useStore((s) => s.reset);
   const [category, setCategory] = useState<string>("blended");
   const [showWatching, setShowWatching] = useState(false);
 
@@ -96,27 +97,38 @@ export default function Discounts() {
 
   const composeReceiptFromWatching = () => {
     if (watching.length === 0) return;
-    // Mixed currencies: pick the modal currency for the receipt header
-    // and surface the mix honestly in the narrative. Subtotal sums only
-    // the items that share the modal currency so totals stay coherent.
-    const currencyCounts = new Map<string, number>();
+    // Honest mixed-currency receipt: group by currency, compute a
+    // per-currency subtotal + savings, and surface the breakdown in the
+    // narrative instead of silently dropping the off-currency items
+    // from the headline total. The header currency is the modal one
+    // (most-watched) and its subtotal is the modal-currency subtotal —
+    // never the sum of mixed currencies pretending to be one number.
+    type Bucket = { count: number; total: number; saved: number };
+    const byCurrency = new Map<string, Bucket>();
     for (const w of watching) {
-      currencyCounts.set(w.currency, (currencyCounts.get(w.currency) ?? 0) + 1);
+      const e = byCurrency.get(w.currency) ?? { count: 0, total: 0, saved: 0 };
+      e.count += 1;
+      e.total += w.discountedPrice;
+      e.saved += w.originalPrice - w.discountedPrice;
+      byCurrency.set(w.currency, e);
     }
-    const currency = [...currencyCounts.entries()].sort(
-      (a, b) => b[1] - a[1],
-    )[0][0];
-    const sameCcy = watching.filter((w) => w.currency === currency);
-    const otherCcy = watching.filter((w) => w.currency !== currency);
-    const subtotal = sameCcy.reduce((s, w) => s + w.discountedPrice, 0);
-    const totalSaved = sameCcy.reduce(
-      (s, w) => s + (w.originalPrice - w.discountedPrice),
-      0,
+    const buckets = [...byCurrency.entries()].sort(
+      (a, b) => b[1].count - a[1].count,
     );
-    const mixSuffix =
-      otherCcy.length > 0
-        ? ` Plus ${otherCcy.length} item${otherCcy.length > 1 ? "s" : ""} in other currencies — opened individually at the merchant.`
-        : "";
+    const headerCurrency = buckets[0][0];
+    const headerSubtotal = Math.round(buckets[0][1].total);
+    const fmt = (n: number) =>
+      Math.round(n).toLocaleString("en-AU");
+    const breakdownLines = buckets
+      .map(
+        ([cur, v]) =>
+          `${v.count} in ${cur} · ${cur} ${fmt(v.total)} (saved ${fmt(v.saved)})`,
+      )
+      .join(" · ");
+    const mixNote =
+      buckets.length > 1
+        ? ` Currencies aren't summed — each is tallied on its own. Open each at the merchant before the window closes.`
+        : ` Open each at the merchant before the window closes.`;
     const receipt = {
       items: watching.map((w, idx) => ({
         id: -(idx + 1) - 5000,
@@ -129,10 +141,10 @@ export default function Discounts() {
         priceSource: "live",
         lastVerifiedAt: w.fetchedAt,
       })),
-      subtotal,
+      subtotal: headerSubtotal,
       remainder: 0,
-      currency,
-      narrative: `Today's finds, kept and tallied — ${sameCcy.length} offer${sameCcy.length === 1 ? "" : "s"} in ${currency}, $${Math.round(totalSaved).toLocaleString("en-AU")} saved against list price.${mixSuffix} Open each at the merchant before the window closes.`,
+      currency: headerCurrency,
+      narrative: `Today's finds, kept and tallied — ${breakdownLines}.${mixNote}`,
     };
     setReceipt(receipt);
     setLocation("/receipt");
@@ -190,7 +202,13 @@ export default function Discounts() {
   return (
     <div className="relative min-h-screen w-full overflow-hidden paper-noise">
       <div className="absolute top-0 left-0 right-0 px-6 pt-6 flex items-center justify-between z-30">
-        <button onClick={() => setLocation("/")} className="eyebrow hover:text-ink">
+        <button
+          onClick={() => {
+            reset();
+            setLocation("/");
+          }}
+          className="eyebrow hover:text-ink"
+        >
           ← Begin again
         </button>
         <div className="eyebrow">SPLURGE / TODAY'S FINDS</div>

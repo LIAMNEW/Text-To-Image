@@ -22,11 +22,16 @@ export default function StackPage() {
   const vibeCount = useStore((s) => s.vibeCount);
   const rightSwiped = useStore((s) => s.rightSwiped);
   const pushRight = useStore((s) => s.pushRight);
+  const reset = useStore((s) => s.reset);
 
   const stackMutation = useGetStack();
   const [deck, setDeck] = useState<Item[]>([]);
   const seenIdsRef = useRef<Set<number>>(new Set());
   const reqSeqRef = useRef(0);
+  // Refill is gated on this ref rather than `stackMutation.isPending`
+  // so a slow fetch can't get re-fired by an unrelated re-render
+  // before isPending has flipped true on the next tick.
+  const refillInFlightRef = useRef(false);
   const [, setSwipeCount] = useState(0);
   const [showShuffle, setShowShuffle] = useState(false);
   const [shuffleIdx, setShuffleIdx] = useState(0);
@@ -73,37 +78,41 @@ export default function StackPage() {
   // Refill when running low
   const top = deck[0];
   useEffect(() => {
-    if (deck.length <= 4 && deck.length > 0 && !stackMutation.isPending) {
-      const norm = normalizedVibe(vibe, vibeCount);
-      const seq = ++reqSeqRef.current;
-      const exclude = Array.from(seenIdsRef.current);
-      stackMutation.mutate(
-        {
-          data: {
-            budget,
-            remaining,
-            scope,
-            category,
-            vibe: norm,
-            excludeIds: exclude,
-            limit: 30,
-          },
+    if (deck.length > 4 || deck.length === 0) return;
+    if (refillInFlightRef.current) return;
+    refillInFlightRef.current = true;
+    const norm = normalizedVibe(vibe, vibeCount);
+    const seq = ++reqSeqRef.current;
+    const exclude = Array.from(seenIdsRef.current);
+    stackMutation.mutate(
+      {
+        data: {
+          budget,
+          remaining,
+          scope,
+          category,
+          vibe: norm,
+          excludeIds: exclude,
+          limit: 30,
         },
-        {
-          onSuccess: (items) => {
-            if (seq !== reqSeqRef.current) return;
-            const newOnes: Item[] = [];
-            for (const it of items) {
-              if (!seenIdsRef.current.has(it.id)) {
-                seenIdsRef.current.add(it.id);
-                newOnes.push(it);
-              }
+      },
+      {
+        onSuccess: (items) => {
+          if (seq !== reqSeqRef.current) return;
+          const newOnes: Item[] = [];
+          for (const it of items) {
+            if (!seenIdsRef.current.has(it.id)) {
+              seenIdsRef.current.add(it.id);
+              newOnes.push(it);
             }
-            if (newOnes.length > 0) setDeck((d) => [...d, ...newOnes]);
-          },
+          }
+          if (newOnes.length > 0) setDeck((d) => [...d, ...newOnes]);
         },
-      );
-    }
+        onSettled: () => {
+          refillInFlightRef.current = false;
+        },
+      },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deck.length, remaining]);
 
@@ -162,7 +171,13 @@ export default function StackPage() {
     <div className="relative min-h-screen w-full overflow-hidden paper-noise">
       {/* header */}
       <div className="absolute top-0 left-0 right-0 px-6 pt-6 flex items-center justify-between z-30">
-        <button onClick={() => setLocation("/")} className="eyebrow hover:text-ink">
+        <button
+          onClick={() => {
+            reset();
+            setLocation("/");
+          }}
+          className="eyebrow hover:text-ink"
+        >
           ← Begin again
         </button>
         <div className="eyebrow">SPLURGE / THE STACK</div>
@@ -313,31 +328,25 @@ function FreshnessLabel({ item }: { item: Item }) {
 }
 
 function CardFront({ item }: { item: Item }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const showPlaceholder = imgFailed || !item.imageUrl;
   return (
     <div className="absolute inset-0 flex flex-col">
-      <div className="relative h-[58%] overflow-hidden bg-rule">
-        <img
-          src={item.imageUrl}
-          alt={item.title}
-          draggable={false}
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={(e) => {
-            const img = e.currentTarget;
-            img.style.display = "none";
-            const parent = img.parentElement;
-            if (parent && !parent.querySelector("[data-img-fallback]")) {
-              const fb = document.createElement("div");
-              fb.dataset.imgFallback = "1";
-              fb.className =
-                "w-full h-full flex items-center justify-center text-mute uppercase tracking-[0.2em] text-[11px] num";
-              fb.textContent = item.category;
-              parent.appendChild(fb);
-            }
-          }}
-          className="w-full h-full object-cover select-none"
-        />
+      <div className="relative h-[58%] overflow-hidden bg-card paper-noise">
+        {showPlaceholder ? (
+          <TypographicPlaceholder item={item} />
+        ) : (
+          <img
+            src={item.imageUrl}
+            alt={item.title}
+            draggable={false}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover select-none"
+          />
+        )}
       </div>
       <div className="flex-1 px-6 py-5 flex flex-col">
         <div className="flex items-center justify-between mb-2 min-h-[14px]">
@@ -354,6 +363,23 @@ function CardFront({ item }: { item: Item }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function TypographicPlaceholder({ item }: { item: Item }) {
+  // Editorial fallback used when an item has no imageUrl, or when the
+  // remote image fails to load. The card stays in the SPLURGE
+  // aesthetic (paper, serif italics, accent rule) instead of dropping
+  // to a flat coloured rectangle.
+  return (
+    <div className="w-full h-full flex flex-col items-center justify-center px-8 text-center">
+      <div className="eyebrow text-mute mb-3">— {item.category} —</div>
+      <div className="serif-it text-[26px] leading-tight text-ink/55 line-clamp-3">
+        {item.title}
+      </div>
+      <div className="mt-4 h-px w-12 bg-accent/60" />
+      <div className="eyebrow text-mute num mt-3">{item.location || item.scope}</div>
     </div>
   );
 }
