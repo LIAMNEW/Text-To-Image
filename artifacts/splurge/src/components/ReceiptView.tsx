@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { formatMoney, formatVerified, isLive, isStale, merchantOf } from "../store";
-import { useSound } from "../lib/sound";
+import { playSound } from "../lib/sound";
 
 export type ReceiptViewItem = {
   id: number | string;
@@ -42,7 +42,6 @@ export default function ReceiptView({
 }: Props) {
   const prefersReducedMotion = useReducedMotion() ?? false;
   const reveal = animateReveal && !prefersReducedMotion && !exporting;
-  const playSoundRef = useSound();
 
   const liveCount = useMemo(
     () =>
@@ -72,14 +71,18 @@ export default function ReceiptView({
     items.forEach((_, i) => {
       timers.push(
         setTimeout(() => {
-          playSoundRef("print");
+          // playSound is module-level — no React-state race; internally
+          // gated by pref / prefers-reduced-motion / autoplay policy, so
+          // it stays silent on the public /r/:slug page until the visitor
+          // interacts.
+          playSound("print");
         }, Math.round(i * ROW_DELAY * 1000) + 80),
       );
     });
     return () => {
       timers.forEach(clearTimeout);
     };
-  }, [reveal, items, playSoundRef]);
+  }, [reveal, items]);
 
   const stampDelay = items.length * ROW_DELAY + 0.25;
 
