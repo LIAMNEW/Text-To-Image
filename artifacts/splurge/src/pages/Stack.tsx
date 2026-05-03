@@ -320,6 +320,22 @@ function CardFront({ item }: { item: Item }) {
           src={item.imageUrl}
           alt={item.title}
           draggable={false}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={(e) => {
+            const img = e.currentTarget;
+            img.style.display = "none";
+            const parent = img.parentElement;
+            if (parent && !parent.querySelector("[data-img-fallback]")) {
+              const fb = document.createElement("div");
+              fb.dataset.imgFallback = "1";
+              fb.className =
+                "w-full h-full flex items-center justify-center text-mute uppercase tracking-[0.2em] text-[11px] num";
+              fb.textContent = item.category;
+              parent.appendChild(fb);
+            }
+          }}
           className="w-full h-full object-cover select-none"
         />
       </div>
