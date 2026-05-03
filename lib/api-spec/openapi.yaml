@@ -149,6 +149,10 @@ components:
           type: string
         externalUrl:
           type: ["string", "null"]
+        priceSource:
+          type: string
+        lastVerifiedAt:
+          type: ["string", "null"]
         vibeVector:
           $ref: "#/components/schemas/VibeVector"
         whyItMatched:
@@ -163,6 +167,7 @@ components:
         - location
         - scope
         - imageUrl
+        - priceSource
         - vibeVector
     StackRequest:
       type: object
@@ -216,6 +221,12 @@ components:
           type: string
         location:
           type: string
+        externalUrl:
+          type: ["string", "null"]
+        priceSource:
+          type: string
+        lastVerifiedAt:
+          type: ["string", "null"]
       required:
         - id
         - title
@@ -223,6 +234,7 @@ components:
         - currency
         - category
         - location
+        - priceSource
     SpendResponse:
       type: object
       properties:

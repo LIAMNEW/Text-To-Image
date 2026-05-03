@@ -13,6 +13,9 @@ interface SelectedItem {
   currency: string;
   category: string;
   location: string;
+  externalUrl: string | null;
+  priceSource: string;
+  lastVerifiedAt: string | null;
 }
 
 function greedyKnapsack(
@@ -142,6 +145,9 @@ Return ONLY a single JSON object (no markdown, no prose) with this exact shape:
       currency: c.currency,
       category: c.category,
       location: c.location,
+      externalUrl: c.externalUrl ?? null,
+      priceSource: c.priceSource,
+      lastVerifiedAt: c.lastVerifiedAt ? c.lastVerifiedAt.toISOString() : null,
     }));
 
   const subtotal = selected.reduce((s, i) => s + i.price, 0);

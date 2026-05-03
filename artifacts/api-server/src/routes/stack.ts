@@ -105,6 +105,8 @@ router.post("/stack", async (req, res): Promise<void> => {
     scope: item.scope,
     imageUrl: item.imageUrl,
     externalUrl: item.externalUrl,
+    priceSource: item.priceSource,
+    lastVerifiedAt: item.lastVerifiedAt ? item.lastVerifiedAt.toISOString() : null,
     vibeVector: item.vibeVector as Vibe,
     whyItMatched: sim > 0.85
       ? "Matched your strongest signal."

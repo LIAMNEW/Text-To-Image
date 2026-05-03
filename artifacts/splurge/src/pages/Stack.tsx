@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { motion, useMotionValue, useTransform, animate, AnimatePresence } from "framer-motion";
 import { useGetStack } from "@workspace/api-client-react";
 import type { Item } from "@workspace/api-client-react";
-import { useStore, normalizedVibe, formatMoney } from "../store";
+import { useStore, normalizedVibe, formatMoney, formatVerified, isLive, merchantOf } from "../store";
 
 const SHUFFLE_LABELS = [
   "— A different kind of want —",
@@ -299,6 +299,19 @@ export default function StackPage() {
   );
 }
 
+function FreshnessLabel({ item }: { item: Item }) {
+  const verified = formatVerified(item.lastVerifiedAt);
+  if (isLive(item.priceSource) && verified) {
+    return (
+      <div className="eyebrow text-accent num">LIVE PRICE · {verified}</div>
+    );
+  }
+  if (item.priceSource === "stale" && verified) {
+    return <div className="eyebrow text-mute num">Last seen · {verified}</div>;
+  }
+  return <div className="eyebrow text-mute">Curated</div>;
+}
+
 function CardFront({ item }: { item: Item }) {
   return (
     <div className="absolute inset-0 flex flex-col">
@@ -313,7 +326,7 @@ function CardFront({ item }: { item: Item }) {
       <div className="flex-1 px-6 py-5 flex flex-col">
         <div className="flex items-center justify-between mb-2">
           <div className="eyebrow">{item.category}</div>
-          <div className="eyebrow">{item.scope}</div>
+          <FreshnessLabel item={item} />
         </div>
         <h2 className="serif text-[28px] leading-[1.1] mb-2 line-clamp-2">{item.title}</h2>
         <p className="text-[13px] text-ink/70 leading-snug line-clamp-2">{item.description}</p>
@@ -330,17 +343,33 @@ function CardFront({ item }: { item: Item }) {
 }
 
 function CardBack({ item }: { item: Item }) {
+  const merchant = merchantOf(item.externalUrl);
   return (
     <div className="absolute inset-0 px-7 py-8 flex flex-col bg-card">
       <div className="eyebrow mb-6">— Why it matched —</div>
       <p className="serif-it text-[26px] leading-snug text-ink/90 mb-6">
         {item.whyItMatched ?? "A close read of what you said yes to."}
       </p>
-      <div className="text-[13px] text-ink/70 leading-relaxed">
+      <div className="text-[13px] text-ink/70 leading-relaxed mb-6">
         {item.description}
       </div>
+      {item.externalUrl && (
+        <a
+          href={item.externalUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="serif-it text-[18px] text-accent border-b border-accent self-start hover:text-ink hover:border-ink transition-colors duration-300"
+        >
+          {merchant ? `View at ${merchant} →` : "View →"}
+        </a>
+      )}
       <div className="mt-auto pt-6 border-t border-rule flex items-end justify-between num">
-        <div className="eyebrow">{item.location}</div>
+        <div>
+          <div className="eyebrow mb-1">{item.location}</div>
+          <FreshnessLabel item={item} />
+        </div>
         <div className="serif text-[36px] leading-none">{formatMoney(item.price, item.currency)}</div>
       </div>
     </div>

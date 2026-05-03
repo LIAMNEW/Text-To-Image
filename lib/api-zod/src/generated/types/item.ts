@@ -19,6 +19,9 @@ export interface Item {
   imageUrl: string;
   /** @nullable */
   externalUrl?: string | null;
+  priceSource: string;
+  /** @nullable */
+  lastVerifiedAt?: string | null;
   vibeVector: VibeVector;
   /** @nullable */
   whyItMatched?: string | null;

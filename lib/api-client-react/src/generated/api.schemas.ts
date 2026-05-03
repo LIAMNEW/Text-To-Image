@@ -37,6 +37,9 @@ export interface Item {
   imageUrl: string;
   /** @nullable */
   externalUrl?: string | null;
+  priceSource: string;
+  /** @nullable */
+  lastVerifiedAt?: string | null;
   vibeVector: VibeVector;
   /** @nullable */
   whyItMatched?: string | null;
@@ -64,6 +67,11 @@ export interface SpendLineItem {
   currency: string;
   category: string;
   location: string;
+  /** @nullable */
+  externalUrl?: string | null;
+  priceSource: string;
+  /** @nullable */
+  lastVerifiedAt?: string | null;
 }
 
 export interface SpendResponse {

@@ -29,6 +29,9 @@ type ReceiptItem = {
   currency: string;
   category: string;
   location: string;
+  externalUrl?: string | null;
+  priceSource?: string;
+  lastVerifiedAt?: string | null;
 };
 
 type Receipt = {
@@ -117,4 +120,29 @@ export function formatMoney(n: number, currency = "AUD"): string {
   const symbol = currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "GBP" ? "£" : "$";
   const rounded = Math.round(n);
   return `${symbol}${rounded.toLocaleString("en-AU")}`;
+}
+
+export function formatVerified(iso?: string | null): string | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  return new Date(t).toLocaleDateString("en-AU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function isLive(priceSource?: string): boolean {
+  return priceSource === "live";
+}
+
+export function merchantOf(url?: string | null): string | null {
+  if (!url) return null;
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return host;
+  } catch {
+    return null;
+  }
 }

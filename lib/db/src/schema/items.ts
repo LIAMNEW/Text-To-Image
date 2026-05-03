@@ -13,6 +13,8 @@ export const itemsTable = pgTable("items", {
   scope: text("scope").notNull(),
   imageUrl: text("image_url").notNull(),
   externalUrl: text("external_url"),
+  priceSource: text("price_source").notNull().default("curated"),
+  lastVerifiedAt: timestamp("last_verified_at", { withTimezone: true }),
   vibeVector: jsonb("vibe_vector").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

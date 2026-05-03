@@ -13,4 +13,9 @@ export interface SpendLineItem {
   currency: string;
   category: string;
   location: string;
+  /** @nullable */
+  externalUrl?: string | null;
+  priceSource: string;
+  /** @nullable */
+  lastVerifiedAt?: string | null;
 }

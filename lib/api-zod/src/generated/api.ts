@@ -65,6 +65,8 @@ export const GetStackResponseItem = zod.object({
   scope: zod.string(),
   imageUrl: zod.string(),
   externalUrl: zod.string().nullish(),
+  priceSource: zod.string(),
+  lastVerifiedAt: zod.string().nullish(),
   vibeVector: zod.object({
     luxury: zod.number(),
     social: zod.number(),
@@ -94,6 +96,9 @@ export const ComposeSpendResponse = zod.object({
       currency: zod.string(),
       category: zod.string(),
       location: zod.string(),
+      externalUrl: zod.string().nullish(),
+      priceSource: zod.string(),
+      lastVerifiedAt: zod.string().nullish(),
     }),
   ),
   subtotal: zod.number(),
