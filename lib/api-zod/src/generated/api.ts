@@ -115,3 +115,160 @@ export const ComposeSpendResponse = zod.object({
   currency: zod.string(),
   narrative: zod.string(),
 });
+
+/**
+ * @summary Compose a day from a single freeform prompt
+ */
+export const conciergeComposeBodyPreviousItemsItemTitleMax = 120;
+
+export const conciergeComposeBodyPreviousItemsItemDescriptionMax = 240;
+
+export const conciergeComposeBodyPreviousItemsItemLocationMax = 80;
+
+export const ConciergeComposeBody = zod.object({
+  prompt: zod.string(),
+  budget: zod.number().nullish(),
+  currency: zod.string().nullish(),
+  scope: zod
+    .union([
+      zod.literal("local"),
+      zod.literal("national"),
+      zod.literal("international"),
+      zod.literal(null),
+    ])
+    .nullish(),
+  history: zod
+    .array(
+      zod.object({
+        role: zod.enum(["user", "concierge"]),
+        content: zod.string(),
+      }),
+    )
+    .optional(),
+  previousItems: zod
+    .array(
+      zod.object({
+        id: zod
+          .string()
+          .describe(
+            "Stable string slug for this item within the concierge session (e.g. 'c-...'); not a DB primary key.",
+          ),
+        category: zod.enum([
+          "shopping",
+          "experiences",
+          "holiday",
+          "cars",
+          "food",
+        ]),
+        title: zod.string().max(conciergeComposeBodyPreviousItemsItemTitleMax),
+        description: zod
+          .string()
+          .max(conciergeComposeBodyPreviousItemsItemDescriptionMax),
+        price: zod.number(),
+        currency: zod.string(),
+        location: zod
+          .string()
+          .max(conciergeComposeBodyPreviousItemsItemLocationMax),
+        externalUrl: zod.string().nullish(),
+        imageUrl: zod.string().nullish(),
+      }),
+    )
+    .optional(),
+});
+
+export const conciergeComposeResponseItemsItemTitleMax = 120;
+
+export const conciergeComposeResponseItemsItemDescriptionMax = 240;
+
+export const conciergeComposeResponseItemsItemLocationMax = 80;
+
+export const ConciergeComposeResponse = zod.object({
+  narrative: zod.string(),
+  reply: zod.string(),
+  items: zod.array(
+    zod.object({
+      id: zod
+        .string()
+        .describe(
+          "Stable string slug for this item within the concierge session (e.g. 'c-...'); not a DB primary key.",
+        ),
+      category: zod.enum([
+        "shopping",
+        "experiences",
+        "holiday",
+        "cars",
+        "food",
+      ]),
+      title: zod.string().max(conciergeComposeResponseItemsItemTitleMax),
+      description: zod
+        .string()
+        .max(conciergeComposeResponseItemsItemDescriptionMax),
+      price: zod.number(),
+      currency: zod.string(),
+      location: zod.string().max(conciergeComposeResponseItemsItemLocationMax),
+      externalUrl: zod.string().nullish(),
+      imageUrl: zod.string().nullish(),
+    }),
+  ),
+  currency: zod.string(),
+  subtotal: zod.number(),
+  budget: zod.number().nullish(),
+  remainder: zod
+    .number()
+    .describe(
+      "budget - subtotal after server-side budget enforcement; 0 when no budget.",
+    ),
+});
+
+/**
+ * @summary Fetch live discount cards filtered by scope and budget
+ */
+export const GetDiscountsBody = zod.object({
+  scope: zod.enum(["local", "national", "international"]),
+  budget: zod.number().nullish(),
+  category: zod
+    .union([
+      zod.literal("blended"),
+      zod.literal("shopping"),
+      zod.literal("experiences"),
+      zod.literal("holiday"),
+      zod.literal("cars"),
+      zod.literal(null),
+    ])
+    .nullish(),
+  excludeIds: zod.array(zod.string()).optional(),
+  limit: zod.number().optional(),
+});
+
+export const GetDiscountsResponseItem = zod.object({
+  id: zod.string(),
+  category: zod.enum(["shopping", "experiences", "holiday", "cars"]),
+  scope: zod.enum(["local", "national", "international"]),
+  title: zod.string(),
+  merchant: zod.string(),
+  description: zod.string(),
+  originalPrice: zod.number(),
+  discountedPrice: zod.number(),
+  percentOff: zod.number(),
+  currency: zod.string(),
+  location: zod.string(),
+  imageUrl: zod.string(),
+  externalUrl: zod.string(),
+  source: zod
+    .string()
+    .describe("Identifier of the discovery source that produced this card."),
+  expiresAt: zod
+    .string()
+    .nullish()
+    .describe("ISO timestamp when the offer expires, if known."),
+  scarcity: zod
+    .string()
+    .nullish()
+    .describe("Short scarcity signal e.g. '3 left', 'last weekend'."),
+  fetchedAt: zod
+    .string()
+    .describe(
+      "ISO timestamp when the card was last refreshed by the discovery agent.",
+    ),
+});
+export const GetDiscountsResponse = zod.array(GetDiscountsResponseItem);

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { ConciergeItem, DiscountCard } from "@workspace/api-client-react";
 
 export type Vibe = {
   luxury: number;
@@ -50,6 +51,8 @@ type State = {
   vibeCount: number;
   rightSwiped: number[];
   receipt: Receipt | null;
+  watching: DiscountCard[];
+  conciergeKept: ConciergeItem[];
   setBudget: (n: number) => void;
   setScope: (s: Scope) => void;
   setCategory: (c: CategorySeed) => void;
@@ -58,6 +61,9 @@ type State = {
   pushRight: (id: number) => void;
   removeRight: (id: number) => void;
   setReceipt: (r: Receipt | null) => void;
+  addWatching: (d: DiscountCard) => void;
+  removeWatching: (id: string) => void;
+  setConciergeKept: (items: ConciergeItem[]) => void;
   reset: () => void;
 };
 
@@ -71,6 +77,8 @@ export const useStore = create<State>()(
       vibeCount: 0,
       rightSwiped: [],
       receipt: null,
+      watching: [],
+      conciergeKept: [],
       setBudget: (n) => set({ budget: n }),
       setScope: (s) => set({ scope: s }),
       setCategory: (c) => set({ category: c }),
@@ -92,6 +100,15 @@ export const useStore = create<State>()(
       removeRight: (id) =>
         set((state) => ({ rightSwiped: state.rightSwiped.filter((x) => x !== id) })),
       setReceipt: (r) => set({ receipt: r }),
+      addWatching: (d) =>
+        set((state) => ({
+          watching: state.watching.find((w) => w.id === d.id)
+            ? state.watching
+            : [d, ...state.watching].slice(0, 40),
+        })),
+      removeWatching: (id) =>
+        set((state) => ({ watching: state.watching.filter((w) => w.id !== id) })),
+      setConciergeKept: (items) => set({ conciergeKept: items }),
       reset: () =>
         set({
           budget: 0,
@@ -101,6 +118,8 @@ export const useStore = create<State>()(
           vibeCount: 0,
           rightSwiped: [],
           receipt: null,
+          conciergeKept: [],
+          // watching list intentionally persists across resets — it's the daily-return surface
         }),
     }),
     { name: "splurge-state" },
@@ -145,7 +164,6 @@ export function isLive(priceSource?: string, lastVerifiedAt?: string | null): bo
 
 export function isStale(priceSource?: string, lastVerifiedAt?: string | null): boolean {
   if (priceSource === "stale") return true;
-  // Live but expired = stale by age
   if (priceSource === "live" && lastVerifiedAt) {
     const t = Date.parse(lastVerifiedAt);
     if (!Number.isNaN(t) && Date.now() - t >= FRESH_WINDOW_MS) return true;
@@ -161,4 +179,20 @@ export function merchantOf(url?: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+export function formatExpiry(iso?: string | null): string | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  const ms = t - Date.now();
+  if (ms <= 0) return "Just expired";
+  const days = Math.floor(ms / (1000 * 60 * 60 * 24));
+  if (days < 1) {
+    const hours = Math.max(1, Math.floor(ms / (1000 * 60 * 60)));
+    return `Ends in ${hours}h`;
+  }
+  if (days <= 6) return `Ends in ${days}d`;
+  if (days <= 30) return `Ends in ${Math.ceil(days / 7)}w`;
+  return new Date(t).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
 }

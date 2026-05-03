@@ -14,6 +14,10 @@ tags:
     description: Inventory items
   - name: spend
     description: Spend optimization
+  - name: concierge
+    description: Concierge composition
+  - name: discounts
+    description: Live discount discovery
 paths:
   /healthz:
     get:
@@ -79,6 +83,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SpendResponse"
+  /concierge/compose:
+    post:
+      operationId: conciergeCompose
+      tags: [concierge]
+      summary: Compose a day from a single freeform prompt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConciergeRequest"
+      responses:
+        "200":
+          description: Composed concierge response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConciergeResponse"
+  /discounts:
+    post:
+      operationId: getDiscounts
+      tags: [discounts]
+      summary: Fetch live discount cards filtered by scope and budget
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscountsRequest"
+      responses:
+        "200":
+          description: Discount cards
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DiscountCard"
 components:
   schemas:
     HealthStatus:
@@ -260,3 +302,175 @@ components:
         - remainder
         - currency
         - narrative
+    ConciergeMessage:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, concierge]
+        content:
+          type: string
+      required:
+        - role
+        - content
+    ConciergeItem:
+      type: object
+      properties:
+        id:
+          type: string
+          description: "Stable string slug for this item within the concierge session (e.g. 'c-...'); not a DB primary key."
+        category:
+          type: string
+          enum: [shopping, experiences, holiday, cars, food]
+        title:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 240
+        price:
+          type: number
+        currency:
+          type: string
+        location:
+          type: string
+          maxLength: 80
+        externalUrl:
+          type: ["string", "null"]
+        imageUrl:
+          type: ["string", "null"]
+      required:
+        - id
+        - category
+        - title
+        - description
+        - price
+        - currency
+        - location
+    ConciergeRequest:
+      type: object
+      properties:
+        prompt:
+          type: string
+        budget:
+          type: ["number", "null"]
+        currency:
+          type: ["string", "null"]
+        scope:
+          type: ["string", "null"]
+          enum: [local, national, international, null]
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConciergeMessage"
+        previousItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConciergeItem"
+      required:
+        - prompt
+    ConciergeResponse:
+      type: object
+      properties:
+        narrative:
+          type: string
+        reply:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConciergeItem"
+        currency:
+          type: string
+        subtotal:
+          type: number
+        budget:
+          type: ["number", "null"]
+        remainder:
+          type: number
+          description: "budget - subtotal after server-side budget enforcement; 0 when no budget."
+      required:
+        - narrative
+        - reply
+        - items
+        - currency
+        - subtotal
+        - remainder
+    DiscountsRequest:
+      type: object
+      properties:
+        scope:
+          type: string
+          enum: [local, national, international]
+        budget:
+          type: ["number", "null"]
+        category:
+          type: ["string", "null"]
+          enum: [blended, shopping, experiences, holiday, cars, null]
+        excludeIds:
+          type: array
+          items:
+            type: string
+        limit:
+          type: integer
+      required:
+        - scope
+    DiscountCard:
+      type: object
+      properties:
+        id:
+          type: string
+        category:
+          type: string
+          enum: [shopping, experiences, holiday, cars]
+        scope:
+          type: string
+          enum: [local, national, international]
+        title:
+          type: string
+        merchant:
+          type: string
+        description:
+          type: string
+        originalPrice:
+          type: number
+        discountedPrice:
+          type: number
+        percentOff:
+          type: integer
+        currency:
+          type: string
+        location:
+          type: string
+        imageUrl:
+          type: string
+        externalUrl:
+          type: string
+        source:
+          type: string
+          description: "Identifier of the discovery source that produced this card."
+        expiresAt:
+          type: ["string", "null"]
+          description: "ISO timestamp when the offer expires, if known."
+        scarcity:
+          type: ["string", "null"]
+          description: "Short scarcity signal e.g. '3 left', 'last weekend'."
+        fetchedAt:
+          type: string
+          description: "ISO timestamp when the card was last refreshed by the discovery agent."
+      required:
+        - id
+        - category
+        - title
+        - merchant
+        - description
+        - originalPrice
+        - discountedPrice
+        - percentOff
+        - currency
+        - location
+        - scope
+        - imageUrl
+        - externalUrl
+        - source
+        - fetchedAt

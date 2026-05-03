@@ -7,6 +7,8 @@ import Calibration from "./pages/Calibration";
 import Stack from "./pages/Stack";
 import Spend from "./pages/Spend";
 import Receipt from "./pages/Receipt";
+import Concierge from "./pages/Concierge";
+import Discounts from "./pages/Discounts";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,6 +34,8 @@ function PageShell() {
           <Route path="/stack" component={Stack} />
           <Route path="/spend" component={Spend} />
           <Route path="/receipt" component={Receipt} />
+          <Route path="/concierge" component={Concierge} />
+          <Route path="/discounts" component={Discounts} />
           <Route component={Threshold} />
         </Switch>
       </motion.div>

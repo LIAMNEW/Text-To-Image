@@ -106,3 +106,165 @@ export interface SpendResponse {
   currency: string;
   narrative: string;
 }
+
+export type ConciergeMessageRole =
+  (typeof ConciergeMessageRole)[keyof typeof ConciergeMessageRole];
+
+export const ConciergeMessageRole = {
+  user: "user",
+  concierge: "concierge",
+} as const;
+
+export interface ConciergeMessage {
+  role: ConciergeMessageRole;
+  content: string;
+}
+
+export type ConciergeItemCategory =
+  (typeof ConciergeItemCategory)[keyof typeof ConciergeItemCategory];
+
+export const ConciergeItemCategory = {
+  shopping: "shopping",
+  experiences: "experiences",
+  holiday: "holiday",
+  cars: "cars",
+  food: "food",
+} as const;
+
+export interface ConciergeItem {
+  /** Stable string slug for this item within the concierge session (e.g. 'c-...'); not a DB primary key. */
+  id: string;
+  category: ConciergeItemCategory;
+  /** @maxLength 120 */
+  title: string;
+  /** @maxLength 240 */
+  description: string;
+  price: number;
+  currency: string;
+  /** @maxLength 80 */
+  location: string;
+  /** @nullable */
+  externalUrl?: string | null;
+  /** @nullable */
+  imageUrl?: string | null;
+}
+
+/**
+ * @nullable
+ */
+export type ConciergeRequestScope =
+  | (typeof ConciergeRequestScope)[keyof typeof ConciergeRequestScope]
+  | null;
+
+export const ConciergeRequestScope = {
+  local: "local",
+  national: "national",
+  international: "international",
+} as const;
+
+export interface ConciergeRequest {
+  prompt: string;
+  /** @nullable */
+  budget?: number | null;
+  /** @nullable */
+  currency?: string | null;
+  /** @nullable */
+  scope?: ConciergeRequestScope;
+  history?: ConciergeMessage[];
+  previousItems?: ConciergeItem[];
+}
+
+export interface ConciergeResponse {
+  narrative: string;
+  reply: string;
+  items: ConciergeItem[];
+  currency: string;
+  subtotal: number;
+  /** @nullable */
+  budget?: number | null;
+  /** budget - subtotal after server-side budget enforcement; 0 when no budget. */
+  remainder: number;
+}
+
+export type DiscountsRequestScope =
+  (typeof DiscountsRequestScope)[keyof typeof DiscountsRequestScope];
+
+export const DiscountsRequestScope = {
+  local: "local",
+  national: "national",
+  international: "international",
+} as const;
+
+/**
+ * @nullable
+ */
+export type DiscountsRequestCategory =
+  | (typeof DiscountsRequestCategory)[keyof typeof DiscountsRequestCategory]
+  | null;
+
+export const DiscountsRequestCategory = {
+  blended: "blended",
+  shopping: "shopping",
+  experiences: "experiences",
+  holiday: "holiday",
+  cars: "cars",
+} as const;
+
+export interface DiscountsRequest {
+  scope: DiscountsRequestScope;
+  /** @nullable */
+  budget?: number | null;
+  /** @nullable */
+  category?: DiscountsRequestCategory;
+  excludeIds?: string[];
+  limit?: number;
+}
+
+export type DiscountCardCategory =
+  (typeof DiscountCardCategory)[keyof typeof DiscountCardCategory];
+
+export const DiscountCardCategory = {
+  shopping: "shopping",
+  experiences: "experiences",
+  holiday: "holiday",
+  cars: "cars",
+} as const;
+
+export type DiscountCardScope =
+  (typeof DiscountCardScope)[keyof typeof DiscountCardScope];
+
+export const DiscountCardScope = {
+  local: "local",
+  national: "national",
+  international: "international",
+} as const;
+
+export interface DiscountCard {
+  id: string;
+  category: DiscountCardCategory;
+  scope: DiscountCardScope;
+  title: string;
+  merchant: string;
+  description: string;
+  originalPrice: number;
+  discountedPrice: number;
+  percentOff: number;
+  currency: string;
+  location: string;
+  imageUrl: string;
+  externalUrl: string;
+  /** Identifier of the discovery source that produced this card. */
+  source: string;
+  /**
+   * ISO timestamp when the offer expires, if known.
+   * @nullable
+   */
+  expiresAt?: string | null;
+  /**
+   * Short scarcity signal e.g. '3 left', 'last weekend'.
+   * @nullable
+   */
+  scarcity?: string | null;
+  /** ISO timestamp when the card was last refreshed by the discovery agent. */
+  fetchedAt: string;
+}

@@ -17,6 +17,10 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ConciergeRequest,
+  ConciergeResponse,
+  DiscountCard,
+  DiscountsRequest,
   HealthStatus,
   Item,
   MoodImage,
@@ -354,4 +358,176 @@ export const useComposeSpend = <
   TContext
 > => {
   return useMutation(getComposeSpendMutationOptions(options));
+};
+
+/**
+ * @summary Compose a day from a single freeform prompt
+ */
+export const getConciergeComposeUrl = () => {
+  return `/api/concierge/compose`;
+};
+
+export const conciergeCompose = async (
+  conciergeRequest: ConciergeRequest,
+  options?: RequestInit,
+): Promise<ConciergeResponse> => {
+  return customFetch<ConciergeResponse>(getConciergeComposeUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(conciergeRequest),
+  });
+};
+
+export const getConciergeComposeMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof conciergeCompose>>,
+    TError,
+    { data: BodyType<ConciergeRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof conciergeCompose>>,
+  TError,
+  { data: BodyType<ConciergeRequest> },
+  TContext
+> => {
+  const mutationKey = ["conciergeCompose"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof conciergeCompose>>,
+    { data: BodyType<ConciergeRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return conciergeCompose(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConciergeComposeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof conciergeCompose>>
+>;
+export type ConciergeComposeMutationBody = BodyType<ConciergeRequest>;
+export type ConciergeComposeMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Compose a day from a single freeform prompt
+ */
+export const useConciergeCompose = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof conciergeCompose>>,
+    TError,
+    { data: BodyType<ConciergeRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof conciergeCompose>>,
+  TError,
+  { data: BodyType<ConciergeRequest> },
+  TContext
+> => {
+  return useMutation(getConciergeComposeMutationOptions(options));
+};
+
+/**
+ * @summary Fetch live discount cards filtered by scope and budget
+ */
+export const getGetDiscountsUrl = () => {
+  return `/api/discounts`;
+};
+
+export const getDiscounts = async (
+  discountsRequest: DiscountsRequest,
+  options?: RequestInit,
+): Promise<DiscountCard[]> => {
+  return customFetch<DiscountCard[]>(getGetDiscountsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(discountsRequest),
+  });
+};
+
+export const getGetDiscountsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof getDiscounts>>,
+    TError,
+    { data: BodyType<DiscountsRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof getDiscounts>>,
+  TError,
+  { data: BodyType<DiscountsRequest> },
+  TContext
+> => {
+  const mutationKey = ["getDiscounts"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof getDiscounts>>,
+    { data: BodyType<DiscountsRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return getDiscounts(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type GetDiscountsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof getDiscounts>>
+>;
+export type GetDiscountsMutationBody = BodyType<DiscountsRequest>;
+export type GetDiscountsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Fetch live discount cards filtered by scope and budget
+ */
+export const useGetDiscounts = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof getDiscounts>>,
+    TError,
+    { data: BodyType<DiscountsRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof getDiscounts>>,
+  TError,
+  { data: BodyType<DiscountsRequest> },
+  TContext
+> => {
+  return useMutation(getGetDiscountsMutationOptions(options));
 };

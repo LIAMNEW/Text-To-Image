@@ -6,6 +6,19 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./conciergeItem";
+export * from "./conciergeItemCategory";
+export * from "./conciergeMessage";
+export * from "./conciergeMessageRole";
+export * from "./conciergeRequest";
+export * from "./conciergeRequestScope";
+export * from "./conciergeResponse";
+export * from "./discountCard";
+export * from "./discountCardCategory";
+export * from "./discountCardScope";
+export * from "./discountsRequest";
+export * from "./discountsRequestCategory";
+export * from "./discountsRequestScope";
 export * from "./healthStatus";
 export * from "./item";
 export * from "./itemPriceSource";

@@ -4,6 +4,8 @@ import calibrationRouter from "./calibration";
 import stackRouter from "./stack";
 import spendRouter from "./spend";
 import adminRouter from "./admin";
+import conciergeRouter from "./concierge";
+import discountsRouter from "./discounts";
 
 const router: IRouter = Router();
 
@@ -12,5 +14,7 @@ router.use(calibrationRouter);
 router.use(stackRouter);
 router.use(spendRouter);
 router.use(adminRouter);
+router.use(conciergeRouter);
+router.use(discountsRouter);
 
 export default router;

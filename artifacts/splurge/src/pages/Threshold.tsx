@@ -25,6 +25,7 @@ export default function Threshold() {
   const setCategory = useStore((s) => s.setCategory);
   const scope = useStore((s) => s.scope);
   const category = useStore((s) => s.category);
+  const watchingCount = useStore((s) => s.watching.length);
   const [raw, setRaw] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -52,7 +53,7 @@ export default function Threshold() {
         <div className="eyebrow">No. 001 — A private members' club</div>
       </div>
 
-      <div className="absolute inset-0 flex flex-col items-center justify-center px-6">
+      <div className="min-h-screen w-full flex flex-col items-center justify-center px-6 py-24">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -109,7 +110,7 @@ export default function Threshold() {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 mb-16">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 mb-12">
             {CATEGORIES.map((c) => (
               <button
                 key={c.v}
@@ -124,7 +125,7 @@ export default function Threshold() {
             ))}
           </div>
 
-          <div className="flex justify-center">
+          <div className="flex justify-center mb-12">
             <motion.button
               onClick={begin}
               disabled={!valid}
@@ -132,8 +133,30 @@ export default function Threshold() {
               transition={{ duration: 0.4 }}
               className="serif-it text-[20px] tracking-wide pb-1 border-b border-ink hover:border-accent hover:text-accent transition-colors duration-400"
             >
-              Begin →
+              Begin the Stack →
             </motion.button>
+          </div>
+
+          {/* Three doors */}
+          <div className="border-t border-rule pt-8">
+            <div className="eyebrow text-center mb-5">— Or come in another way —</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Door
+                label="Compose with the Concierge"
+                description="A sentence in. A composed day out."
+                onClick={() => setLocation("/concierge")}
+              />
+              <Door
+                label="Today's Finds"
+                description={
+                  watchingCount > 0
+                    ? `Live discounts · ${watchingCount} on your watch list`
+                    : "Live discounts, swipe to watch"
+                }
+                onClick={() => setLocation("/discounts")}
+                accent
+              />
+            </div>
           </div>
         </motion.div>
       </div>
@@ -143,5 +166,37 @@ export default function Threshold() {
         <div className="eyebrow">A record of good decisions</div>
       </div>
     </div>
+  );
+}
+
+function Door({
+  label,
+  description,
+  onClick,
+  accent,
+}: {
+  label: string;
+  description: string;
+  onClick: () => void;
+  accent?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={
+        "group text-left border border-rule px-5 py-4 hover:border-ink transition-colors duration-300 bg-card/60 " +
+        (accent ? "hover:bg-card" : "")
+      }
+    >
+      <div
+        className={
+          "serif-it text-[20px] leading-tight mb-1 " +
+          (accent ? "text-accent group-hover:text-ink" : "text-ink group-hover:text-accent")
+        }
+      >
+        {label} →
+      </div>
+      <div className="text-[12px] text-mute leading-snug">{description}</div>
+    </button>
   );
 }
