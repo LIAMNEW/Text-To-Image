@@ -325,7 +325,7 @@ function CardFront({ item }: { item: Item }) {
       </div>
       <div className="flex-1 px-6 py-5 flex flex-col">
         <div className="flex items-center justify-between mb-2 min-h-[14px]">
-          <div className="eyebrow">{item.category}</div>
+          <div className="eyebrow">{item.category} · {item.scope}</div>
           <FreshnessLabel item={item} />
         </div>
         <h2 className="serif text-[28px] leading-[1.1] mb-2 line-clamp-2">{item.title}</h2>
