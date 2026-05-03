@@ -5,6 +5,19 @@ export type SoundName = "swipe" | "commit" | "print";
 const STORAGE_KEY = "splurge-sound";
 type Pref = "on" | "off";
 
+// Bundled MP3 cues (royalty-free, generated in-house with ffmpeg):
+//   - swipe.mp3       — paper-friction band-passed noise burst (~90ms)
+//   - commit.mp3      — mechanical low-frequency thump (~100ms)
+//   - print-row.mp3   — dot-matrix high-pass tick (~35ms)
+// Files live in artifacts/splurge/public/sounds/ and are served from
+// the artifact's BASE_URL by Vite/static hosting at /sounds/*.mp3.
+const BASE = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+const URL_BY_NAME: Record<SoundName, string> = {
+  swipe: `${BASE}/sounds/swipe.mp3`,
+  commit: `${BASE}/sounds/commit.mp3`,
+  print: `${BASE}/sounds/print-row.mp3`,
+};
+
 function readPref(): Pref {
   if (typeof window === "undefined") return "on";
   try {
@@ -43,117 +56,51 @@ function subscribe(fn: () => void) {
   };
 }
 
-let ctx: AudioContext | null = null;
-function ensureCtx(): AudioContext | null {
-  if (typeof window === "undefined") return null;
-  if (ctx) return ctx;
-  const Ctor =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctor) return null;
-  try {
-    ctx = new Ctor();
-  } catch {
-    ctx = null;
-  }
-  return ctx;
-}
-
 function reducedMotion(): boolean {
   if (typeof window === "undefined" || !window.matchMedia) return false;
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-// Synthesised cues — keeps bundle small, sidesteps audio licensing,
-// and gives us tactile control over envelope per sound.
-function playSwipe(c: AudioContext) {
-  const t = c.currentTime;
-  // Short white-noise burst with a soft band-pass — paper-friction feel.
-  const dur = 0.09;
-  const buffer = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) {
-    const decay = 1 - i / data.length;
-    data[i] = (Math.random() * 2 - 1) * decay * decay;
-  }
-  const src = c.createBufferSource();
-  src.buffer = buffer;
-  const filter = c.createBiquadFilter();
-  filter.type = "bandpass";
-  filter.frequency.value = 2200;
-  filter.Q.value = 0.9;
-  const gain = c.createGain();
-  gain.gain.setValueAtTime(0.12, t);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(filter).connect(gain).connect(c.destination);
-  src.start(t);
-  src.stop(t + dur);
-}
+// Pre-decode each cue once so playback is allocation-free at click time.
+// We keep a small pool per cue to allow rapid overlapping plays
+// (e.g. printer-row stagger fires every 90ms).
+const POOL_SIZE = 3;
+const pools: Partial<Record<SoundName, HTMLAudioElement[]>> = {};
+const cursors: Partial<Record<SoundName, number>> = {};
 
-function playCommit(c: AudioContext) {
-  const t = c.currentTime;
-  // Mechanical click — short low-frequency thump + tick.
-  const thump = c.createOscillator();
-  thump.type = "triangle";
-  thump.frequency.setValueAtTime(180, t);
-  thump.frequency.exponentialRampToValueAtTime(60, t + 0.08);
-  const thumpGain = c.createGain();
-  thumpGain.gain.setValueAtTime(0.18, t);
-  thumpGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
-  thump.connect(thumpGain).connect(c.destination);
-  thump.start(t);
-  thump.stop(t + 0.12);
-
-  const tickBuf = c.createBuffer(1, Math.floor(c.sampleRate * 0.04), c.sampleRate);
-  const td = tickBuf.getChannelData(0);
-  for (let i = 0; i < td.length; i++) {
-    td[i] = (Math.random() * 2 - 1) * (1 - i / td.length);
+function getPool(name: SoundName): HTMLAudioElement[] | null {
+  if (typeof window === "undefined") return null;
+  let pool = pools[name];
+  if (!pool) {
+    const url = URL_BY_NAME[name];
+    if (!url) return null;
+    pool = [];
+    for (let i = 0; i < POOL_SIZE; i++) {
+      const a = new Audio(url);
+      a.preload = "auto";
+      a.volume = name === "print" ? 0.5 : 0.7;
+      pool.push(a);
+    }
+    pools[name] = pool;
+    cursors[name] = 0;
   }
-  const tick = c.createBufferSource();
-  tick.buffer = tickBuf;
-  const tg = c.createGain();
-  tg.gain.setValueAtTime(0.08, t);
-  tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
-  tick.connect(tg).connect(c.destination);
-  tick.start(t);
-  tick.stop(t + 0.05);
-}
-
-function playPrint(c: AudioContext) {
-  const t = c.currentTime;
-  // Dot-matrix tick: very short noise burst with high-pass.
-  const dur = 0.035;
-  const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) {
-    d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-  }
-  const src = c.createBufferSource();
-  src.buffer = buf;
-  const hp = c.createBiquadFilter();
-  hp.type = "highpass";
-  hp.frequency.value = 3200;
-  const gain = c.createGain();
-  gain.gain.setValueAtTime(0.07, t);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(hp).connect(gain).connect(c.destination);
-  src.start(t);
-  src.stop(t + dur);
+  return pool;
 }
 
 export function playSound(name: SoundName) {
   if (getPref() === "off") return;
   if (reducedMotion()) return;
-  const c = ensureCtx();
-  if (!c) return;
-  // Browsers require a user gesture to unlock the AudioContext.
-  if (c.state === "suspended") {
-    c.resume().catch(() => undefined);
-  }
+  const pool = getPool(name);
+  if (!pool) return;
+  const cursor = cursors[name] ?? 0;
+  const a = pool[cursor % pool.length];
+  cursors[name] = (cursor + 1) % pool.length;
   try {
-    if (name === "swipe") playSwipe(c);
-    else if (name === "commit") playCommit(c);
-    else if (name === "print") playPrint(c);
+    a.currentTime = 0;
+    // Browsers reject .play() outside a user gesture — swallow that quietly
+    // so the public /r/:slug page stays silent until the visitor interacts.
+    const p = a.play();
+    if (p && typeof p.catch === "function") p.catch(() => undefined);
   } catch {
     // best-effort
   }

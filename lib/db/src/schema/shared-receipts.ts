@@ -19,6 +19,25 @@ export const sharedReceiptsTable = pgTable(
   }),
 );
 
+// Restrict externalUrl to a syntactically valid http(s) URL — these strings
+// come from anonymous POST bodies and are rendered as clickable anchors on
+// the public /r/:slug page, so any other scheme (javascript:, data:, etc.)
+// would be a stored-XSS-style sink.
+const httpUrlSchema = z
+  .string()
+  .max(2048)
+  .refine(
+    (v) => {
+      try {
+        const u = new URL(v);
+        return u.protocol === "http:" || u.protocol === "https:";
+      } catch {
+        return false;
+      }
+    },
+    { message: "externalUrl must be http(s)" },
+  );
+
 export const sharedReceiptItemSchema = z.object({
   id: z.union([z.number(), z.string()]),
   title: z.string().max(200),
@@ -26,7 +45,7 @@ export const sharedReceiptItemSchema = z.object({
   currency: z.string().max(8),
   category: z.string().max(40),
   location: z.string().max(120).optional().nullable(),
-  externalUrl: z.string().max(2048).optional().nullable(),
+  externalUrl: httpUrlSchema.optional().nullable(),
   priceSource: z.string().max(20).optional(),
   lastVerifiedAt: z.string().optional().nullable(),
 });

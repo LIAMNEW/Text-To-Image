@@ -5,6 +5,7 @@ import compression from "compression";
 import rateLimit from "express-rate-limit";
 import pinoHttp from "pino-http";
 import router from "./routes";
+import { sharedPageRouter } from "./routes/receipts";
 import { logger } from "./lib/logger";
 
 const app: Express = express();
@@ -80,6 +81,11 @@ const adminLimiter = rateLimit({
 app.use("/api/admin", adminLimiter);
 
 app.use("/api", router);
+
+// Server-rendered shared-receipt pages live at the bare /r prefix so
+// social-media crawlers receive per-slug og:* metadata without executing
+// any client JS. The api-server's artifact.toml claims /r alongside /api.
+app.use(sharedPageRouter);
 
 // 404 for unknown /api routes
 app.use("/api", (_req, res) => {

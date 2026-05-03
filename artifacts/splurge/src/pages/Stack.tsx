@@ -5,6 +5,7 @@ import { useGetStack } from "@workspace/api-client-react";
 import type { Item } from "@workspace/api-client-react";
 import { useStore, normalizedVibe, formatMoney, formatVerified, isLive, isStale, merchantOf } from "../store";
 import { useSound } from "../lib/sound";
+import SoundToggle from "../components/SoundToggle";
 
 const SHUFFLE_LABELS = [
   "— A different kind of want —",
@@ -184,7 +185,10 @@ export default function StackPage() {
           ← Begin again
         </button>
         <div className="eyebrow">SPLURGE / THE STACK</div>
-        <div className="eyebrow num">{rightSwiped.length} kept</div>
+        <div className="flex items-center gap-4">
+          <SoundToggle />
+          <div className="eyebrow num">{rightSwiped.length} kept</div>
+        </div>
       </div>
 
       {/* card */}

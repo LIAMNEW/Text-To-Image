@@ -9,7 +9,7 @@ Editorial / private members' club. Paper `#F4F1EB`, ink `#1A1814`, accent red `#
 ## Architecture
 
 - `artifacts/splurge` — React + Vite frontend (port 22073, base `/`). Uses wouter, framer-motion, zustand (persisted), html-to-image, generated React Query hooks.
-- `artifacts/api-server` — Express server at `/api`. Routes: `GET /healthz`, `GET /calibration`, `POST /stack`, `POST /spend`, `POST /concierge/compose`, `POST /discounts`, `POST /receipts`, `GET /receipts/:slug`, `GET /receipts/:slug/og.svg`.
+- `artifacts/api-server` — Express server. Owns paths `/api` and `/r`. API routes: `GET /healthz`, `GET /calibration`, `POST /stack`, `POST /spend`, `POST /concierge/compose`, `POST /discounts`, `POST /receipts`, `GET /receipts/:slug`, `GET /receipts/:slug/og.svg`, `GET /receipts/:slug/og.png`. Server-rendered HTML route: `GET /r/:slug`.
 - `lib/db` — Drizzle schema. Tables: `items` (category, title, description, price, currency, location, scope, imageUrl, vibeVector jsonb) and `shared_receipts` (slug PK, payload jsonb, currency, subtotal, item_count, narrative, ipHash, userAgent, createdAt).
 - `lib/api-spec` — OpenAPI source of truth. Run `pnpm --filter @workspace/api-spec run codegen` after edits.
 - `lib/api-client-react`, `lib/api-zod` — Generated.
@@ -28,15 +28,22 @@ Editorial / private members' club. Paper `#F4F1EB`, ink `#1A1814`, accent red `#
 - `/stack` — single card with drag physics (rotation up to 18°, accent-red glow on yes, desaturate on no, drag-up flips for "why it matched"). Footer ledger shows `X kept · $committed of $budget`.
 - `/spend` — black transition screen: "Composing your day."
 - `/receipt` — paper receipt with dotted-leader line items, Subtotal / Remainder, AI narrative in italic Fraunces, accent-red rotated "WELL SPENT" stamp. Items reveal in a printer-style sequential animation (~90ms stagger; dotted leader scales in, stamp lands last with rotation overshoot). "Save as image" exports a 2x PNG via html-to-image (waits for `document.fonts.ready` and double-renders for clean fonts). "Share →" persists the receipt to `/api/receipts`, copies `/r/:slug` to clipboard.
-- `/r/:slug` — public, read-only editorial render of a previously shared receipt via `ReceiptView` (same component as `/receipt`). Sets per-page `og:image` / Twitter meta pointing at `/api/receipts/:slug/og.svg`.
+- `/r/:slug` — **server-rendered by api-server** (not the SPA). Self-contained editorial HTML page (inline CSS, Google Fonts) with per-slug `og:*` and `twitter:*` meta tags in the initial response so social-media crawlers (which don't execute JS) get the right unfurl. The api-server's `artifact.toml` claims both `/api` and `/r` so the proxy routes /r/* to it before falling through to the SPA.
 
 ## Sound design
 
-`artifacts/splurge/src/lib/sound.ts` exposes `useSound()` and `playSound(name)` for `swipe | commit | print`. **Sounds are synthesised at runtime via Web Audio** (oscillator + filtered noise envelopes) instead of bundled MP3s — zero asset weight, no licensing concerns, identical UX. Preference persisted to `localStorage` key `splurge-sound` (default on, mute toggle in Receipt eyebrow). Auto-mutes when the system reports `prefers-reduced-motion: reduce`. Browser autoplay policy is respected — the AudioContext is only resumed after a user gesture (first swipe, "Spend It →" tap), so the public `/r/:slug` page is silent until the visitor interacts.
+`artifacts/splurge/src/lib/sound.ts` exposes `useSound()` and `playSound(name)` for `swipe | commit | print`. Three royalty-free MP3s live in `artifacts/splurge/public/sounds/` (`swipe.mp3`, `commit.mp3`, `print-row.mp3`) — generated in-house with `ffmpeg` (band-passed white-noise envelopes for swipe/print, low-frequency thump for commit), so there's no licensing concern. Each cue has a small pre-decoded `HTMLAudioElement` pool (`POOL_SIZE = 3`) for rapid overlap (the printer-row stagger fires every 90ms). Preference persisted to `localStorage` key `splurge-sound` (default on). Auto-mutes when the system reports `prefers-reduced-motion: reduce`. Browser autoplay policy is respected — `.play()` rejections are swallowed, so the public `/r/:slug` page is silent until the visitor interacts. The `<SoundToggle />` mute button is in the eyebrow row of `/stack`, `/discounts`, `/concierge`, and `/receipt`.
 
 ## OG / share unfurls
 
-`/api/receipts/:slug/og.svg` returns a hand-built 1200×630 SVG (subtotal, top three items, "WELL SPENT" stamp). SVG og:images render in iMessage, Slack, Discord and LinkedIn; Twitter falls back to a plain link card. Chosen over satori/@vercel/og to avoid a heavy native font/rasteriser dep just for the unfurl.
+Two endpoints share one SVG template (`buildOgSvg`):
+
+- `/api/receipts/:slug/og.svg` — hand-built 1200×630 SVG (subtotal, top three items, "WELL SPENT" stamp).
+- `/api/receipts/:slug/og.png` — same SVG rasterised through `@resvg/resvg-js` into a 1200×630 PNG. **PNG is canonical for `og:image` / `twitter:image`** so Twitter/X (which silently rejects SVG) renders the card. SVG is kept for any consumer that prefers vector.
+
+## Public-share security
+
+POST `/api/receipts` payload is Zod-validated (`sharedReceiptPayloadSchema` in `lib/db/src/schema/shared-receipts.ts`); `externalUrl` is constrained to syntactically valid `http(s)` URLs to keep `javascript:`/`data:` schemes out of the anchor tags rendered on the public `/r/:slug` page. All HTML sinks in the server-rendered page go through an `esc()` helper. POST is rate-limited at 20/min/IP, with the requesting IP hashed (sha-256, first 16 hex chars) for abuse logging only.
 
 ## State
 

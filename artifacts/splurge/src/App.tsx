@@ -9,7 +9,8 @@ import Spend from "./pages/Spend";
 import Receipt from "./pages/Receipt";
 import Concierge from "./pages/Concierge";
 import Discounts from "./pages/Discounts";
-import SharedReceipt from "./pages/SharedReceipt";
+// /r/:slug is server-rendered by the api-server (see artifacts/api-server/src/routes/receipts.ts)
+// so social crawlers receive per-slug og:* meta. The SPA never sees that route.
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,7 +38,6 @@ function PageShell() {
           <Route path="/receipt" component={Receipt} />
           <Route path="/concierge" component={Concierge} />
           <Route path="/discounts" component={Discounts} />
-          <Route path="/r/:slug" component={SharedReceipt} />
           <Route component={Threshold} />
         </Switch>
       </motion.div>

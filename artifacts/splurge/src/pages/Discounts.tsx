@@ -10,6 +10,7 @@ import {
 import { useGetDiscounts, type DiscountCard } from "@workspace/api-client-react";
 import { useStore, formatMoney, formatExpiry, merchantOf, type Scope } from "../store";
 import { useSound } from "../lib/sound";
+import SoundToggle from "../components/SoundToggle";
 
 const SCOPES: { v: Scope; label: string }[] = [
   { v: "local", label: "Local" },
@@ -215,12 +216,15 @@ export default function Discounts() {
           ← Begin again
         </button>
         <div className="eyebrow">SPLURGE / TODAY'S FINDS</div>
-        <button
-          onClick={() => setShowWatching((v) => !v)}
-          className="eyebrow num hover:text-ink"
-        >
-          {watching.length} watching
-        </button>
+        <div className="flex items-center gap-4">
+          <SoundToggle />
+          <button
+            onClick={() => setShowWatching((v) => !v)}
+            className="eyebrow num hover:text-ink"
+          >
+            {watching.length} watching
+          </button>
+        </div>
       </div>
 
       {/* filters */}

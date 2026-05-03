@@ -8,6 +8,7 @@ import {
   type ConciergeRequest,
 } from "@workspace/api-client-react";
 import { useStore, formatMoney, merchantOf } from "../store";
+import SoundToggle from "../components/SoundToggle";
 
 type Turn = { role: "user" | "concierge"; content: string };
 
@@ -265,8 +266,11 @@ export default function Concierge() {
           ← Begin again
         </button>
         <div className="eyebrow">SPLURGE / THE CONCIERGE</div>
-        <div className="eyebrow num">
-          {items.length > 0 ? `${items.length} composed` : "—"}
+        <div className="flex items-center gap-4">
+          <SoundToggle />
+          <div className="eyebrow num">
+            {items.length > 0 ? `${items.length} composed` : "—"}
+          </div>
         </div>
       </div>
 
