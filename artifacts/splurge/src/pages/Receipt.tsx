@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { toPng } from "html-to-image";
-import { useStore, formatMoney, formatVerified, isLive, merchantOf } from "../store";
+import { useStore, formatMoney, formatVerified, isLive, isStale, merchantOf } from "../store";
 
 export default function Receipt() {
   const [, setLocation] = useLocation();
@@ -68,7 +68,7 @@ export default function Receipt() {
     }
   };
 
-  const liveCount = receipt.items.filter((i) => isLive(i.priceSource)).length;
+  const liveCount = receipt.items.filter((i) => isLive(i.priceSource, i.lastVerifiedAt)).length;
   const latestVerified = receipt.items
     .map((i) => (i.lastVerifiedAt ? Date.parse(i.lastVerifiedAt) : 0))
     .reduce((a, b) => Math.max(a, b), 0);
@@ -123,13 +123,20 @@ export default function Receipt() {
           <div className="space-y-3 mb-8">
             {receipt.items.map((it) => {
               const verified = formatVerified(it.lastVerifiedAt);
-              const live = isLive(it.priceSource);
+              const live = isLive(it.priceSource, it.lastVerifiedAt);
+              const stale = isStale(it.priceSource, it.lastVerifiedAt);
               const merchant = merchantOf(it.externalUrl);
               const titleClass =
                 "serif text-[18px] leading-tight pr-1 max-w-[70%]" +
                 (it.externalUrl && !exporting
                   ? " text-ink hover:text-accent transition-colors duration-200"
                   : "");
+              const freshnessLabel = live && verified
+                ? `Live · ${verified}`
+                : stale && verified
+                  ? `Last verified · ${verified}`
+                  : null;
+              const captionParts = [freshnessLabel, merchant].filter(Boolean) as string[];
               return (
                 <div key={it.id}>
                   <div className="leader text-[14px]">
@@ -150,11 +157,9 @@ export default function Receipt() {
                       {formatMoney(it.price, it.currency)}
                     </span>
                   </div>
-                  {(live || merchant) && (
+                  {captionParts.length > 0 && (
                     <div className="text-[10px] text-mute pl-0.5 mt-0.5 num tracking-wider uppercase">
-                      {live && verified ? `Live · ${verified}` : null}
-                      {live && verified && merchant ? " · " : ""}
-                      {merchant ?? ""}
+                      {captionParts.join(" · ")}
                     </div>
                   )}
                 </div>

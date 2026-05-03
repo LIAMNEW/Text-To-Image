@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { motion, useMotionValue, useTransform, animate, AnimatePresence } from "framer-motion";
 import { useGetStack } from "@workspace/api-client-react";
 import type { Item } from "@workspace/api-client-react";
-import { useStore, normalizedVibe, formatMoney, formatVerified, isLive, merchantOf } from "../store";
+import { useStore, normalizedVibe, formatMoney, formatVerified, isLive, isStale, merchantOf } from "../store";
 
 const SHUFFLE_LABELS = [
   "— A different kind of want —",
@@ -301,15 +301,15 @@ export default function StackPage() {
 
 function FreshnessLabel({ item }: { item: Item }) {
   const verified = formatVerified(item.lastVerifiedAt);
-  if (isLive(item.priceSource) && verified) {
+  if (isLive(item.priceSource, item.lastVerifiedAt) && verified) {
     return (
       <div className="eyebrow text-accent num">LIVE PRICE · {verified}</div>
     );
   }
-  if (item.priceSource === "stale" && verified) {
-    return <div className="eyebrow text-mute num">Last seen · {verified}</div>;
+  if (isStale(item.priceSource, item.lastVerifiedAt) && verified) {
+    return <div className="eyebrow text-mute num">Last verified · {verified}</div>;
   }
-  return <div className="eyebrow text-mute">Curated</div>;
+  return null;
 }
 
 function CardFront({ item }: { item: Item }) {
@@ -324,7 +324,7 @@ function CardFront({ item }: { item: Item }) {
         />
       </div>
       <div className="flex-1 px-6 py-5 flex flex-col">
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between mb-2 min-h-[14px]">
           <div className="eyebrow">{item.category}</div>
           <FreshnessLabel item={item} />
         </div>

@@ -221,11 +221,10 @@ export async function refreshAllPrices(): Promise<{
 }
 
 export function startPriceRefreshSchedule(): void {
-  setTimeout(() => {
-    refreshAllPrices().catch((err) =>
-      logger.error({ err }, "Initial price refresh failed"),
-    );
-  }, 30_000);
+  // Fire immediately on boot, then every 24h.
+  refreshAllPrices().catch((err) =>
+    logger.error({ err }, "Initial price refresh failed"),
+  );
   setInterval(
     () => {
       refreshAllPrices().catch((err) =>

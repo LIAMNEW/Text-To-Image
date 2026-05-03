@@ -133,8 +133,24 @@ export function formatVerified(iso?: string | null): string | null {
   });
 }
 
-export function isLive(priceSource?: string): boolean {
-  return priceSource === "live";
+const FRESH_WINDOW_MS = 1000 * 60 * 60 * 24 * 7;
+
+export function isLive(priceSource?: string, lastVerifiedAt?: string | null): boolean {
+  if (priceSource !== "live") return false;
+  if (!lastVerifiedAt) return false;
+  const t = Date.parse(lastVerifiedAt);
+  if (Number.isNaN(t)) return false;
+  return Date.now() - t < FRESH_WINDOW_MS;
+}
+
+export function isStale(priceSource?: string, lastVerifiedAt?: string | null): boolean {
+  if (priceSource === "stale") return true;
+  // Live but expired = stale by age
+  if (priceSource === "live" && lastVerifiedAt) {
+    const t = Date.parse(lastVerifiedAt);
+    if (!Number.isNaN(t) && Date.now() - t >= FRESH_WINDOW_MS) return true;
+  }
+  return false;
 }
 
 export function merchantOf(url?: string | null): string | null {
