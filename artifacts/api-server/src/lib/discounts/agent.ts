@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { logger } from "../logger";
+import { cheapiesSource } from "./sources/cheapies";
 import { curatedSource } from "./sources/curated";
 import {
   carsalesSource,
@@ -17,8 +18,9 @@ const CACHE_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
 const MIN_DISCOUNT_PCT = 5;
 
 const SOURCES: DiscoverySource[] = [
-  // Live RSS sources (broad shopping, AU + US).
+  // Live RSS sources (broad shopping, AU + NZ + US).
   ozbargainSource,
+  cheapiesSource,
   slickdealsSource,
   // Live HTML scrapers (JSON-LD) covering categories under-served by
   // RSS — holidays, experiences, cars. All gated by robots + per-host
