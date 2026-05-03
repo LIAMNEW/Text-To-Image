@@ -18,6 +18,8 @@ tags:
     description: Concierge composition
   - name: discounts
     description: Live discount discovery
+  - name: receipts
+    description: Shareable receipt persistence
 paths:
   /healthz:
     get:
@@ -121,6 +123,44 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/DiscountCard"
+  /receipts:
+    post:
+      operationId: shareReceipt
+      tags: [receipts]
+      summary: Persist a receipt and mint a shareable slug
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareReceiptRequest"
+      responses:
+        "201":
+          description: Slug minted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareReceiptResponse"
+  /receipts/{slug}:
+    get:
+      operationId: getSharedReceipt
+      tags: [receipts]
+      summary: Fetch a previously-shared receipt by slug
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The shared receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedReceipt"
+        "404":
+          description: Not found
 components:
   schemas:
     HealthStatus:
@@ -410,6 +450,92 @@ components:
         - currency
         - subtotal
         - remainder
+    SharedReceiptItem:
+      type: object
+      properties:
+        id:
+          oneOf:
+            - type: integer
+            - type: string
+        title:
+          type: string
+        price:
+          type: number
+        currency:
+          type: string
+        category:
+          type: string
+        location:
+          type: ["string", "null"]
+        externalUrl:
+          type: ["string", "null"]
+        priceSource:
+          type: ["string", "null"]
+        lastVerifiedAt:
+          type: ["string", "null"]
+      required:
+        - id
+        - title
+        - price
+        - currency
+        - category
+    ShareReceiptRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/SharedReceiptItem"
+        subtotal:
+          type: number
+        remainder:
+          type: number
+        currency:
+          type: string
+        narrative:
+          type: string
+      required:
+        - items
+        - subtotal
+        - remainder
+        - currency
+        - narrative
+    ShareReceiptResponse:
+      type: object
+      properties:
+        slug:
+          type: string
+      required:
+        - slug
+    SharedReceipt:
+      type: object
+      properties:
+        slug:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SharedReceiptItem"
+        subtotal:
+          type: number
+        remainder:
+          type: number
+        currency:
+          type: string
+        narrative:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - slug
+        - items
+        - subtotal
+        - remainder
+        - currency
+        - narrative
+        - createdAt
     DiscountsRequest:
       type: object
       properties:

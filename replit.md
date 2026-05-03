@@ -9,8 +9,8 @@ Editorial / private members' club. Paper `#F4F1EB`, ink `#1A1814`, accent red `#
 ## Architecture
 
 - `artifacts/splurge` — React + Vite frontend (port 22073, base `/`). Uses wouter, framer-motion, zustand (persisted), html-to-image, generated React Query hooks.
-- `artifacts/api-server` — Express server at `/api`. Routes: `GET /healthz`, `GET /calibration`, `POST /stack`, `POST /spend`.
-- `lib/db` — Drizzle schema. Single table `items` (category, title, description, price, currency, location, scope, imageUrl, vibeVector jsonb).
+- `artifacts/api-server` — Express server at `/api`. Routes: `GET /healthz`, `GET /calibration`, `POST /stack`, `POST /spend`, `POST /concierge/compose`, `POST /discounts`, `POST /receipts`, `GET /receipts/:slug`, `GET /receipts/:slug/og.svg`.
+- `lib/db` — Drizzle schema. Tables: `items` (category, title, description, price, currency, location, scope, imageUrl, vibeVector jsonb) and `shared_receipts` (slug PK, payload jsonb, currency, subtotal, item_count, narrative, ipHash, userAgent, createdAt).
 - `lib/api-spec` — OpenAPI source of truth. Run `pnpm --filter @workspace/api-spec run codegen` after edits.
 - `lib/api-client-react`, `lib/api-zod` — Generated.
 - `lib/integrations-anthropic-ai` — Anthropic SDK wrapper using Replit AI integration env (`AI_INTEGRATIONS_ANTHROPIC_BASE_URL` / `_API_KEY`). Model used: `claude-sonnet-4-6`.
@@ -27,7 +27,16 @@ Editorial / private members' club. Paper `#F4F1EB`, ink `#1A1814`, accent red `#
 - `/calibration` — 5 full-bleed mood images, swipe right (yes) accumulates that image's vibe vector into the user's profile.
 - `/stack` — single card with drag physics (rotation up to 18°, accent-red glow on yes, desaturate on no, drag-up flips for "why it matched"). Footer ledger shows `X kept · $committed of $budget`.
 - `/spend` — black transition screen: "Composing your day."
-- `/receipt` — paper receipt with dotted-leader line items, Subtotal / Remainder, AI narrative in italic Fraunces, accent-red rotated "WELL SPENT" stamp. "Save as image" exports a 2x PNG via html-to-image (waits for `document.fonts.ready` and double-renders for clean fonts).
+- `/receipt` — paper receipt with dotted-leader line items, Subtotal / Remainder, AI narrative in italic Fraunces, accent-red rotated "WELL SPENT" stamp. Items reveal in a printer-style sequential animation (~90ms stagger; dotted leader scales in, stamp lands last with rotation overshoot). "Save as image" exports a 2x PNG via html-to-image (waits for `document.fonts.ready` and double-renders for clean fonts). "Share →" persists the receipt to `/api/receipts`, copies `/r/:slug` to clipboard.
+- `/r/:slug` — public, read-only editorial render of a previously shared receipt via `ReceiptView` (same component as `/receipt`). Sets per-page `og:image` / Twitter meta pointing at `/api/receipts/:slug/og.svg`.
+
+## Sound design
+
+`artifacts/splurge/src/lib/sound.ts` exposes `useSound()` and `playSound(name)` for `swipe | commit | print`. **Sounds are synthesised at runtime via Web Audio** (oscillator + filtered noise envelopes) instead of bundled MP3s — zero asset weight, no licensing concerns, identical UX. Preference persisted to `localStorage` key `splurge-sound` (default on, mute toggle in Receipt eyebrow). Auto-mutes when the system reports `prefers-reduced-motion: reduce`. Browser autoplay policy is respected — the AudioContext is only resumed after a user gesture (first swipe, "Spend It →" tap), so the public `/r/:slug` page is silent until the visitor interacts.
+
+## OG / share unfurls
+
+`/api/receipts/:slug/og.svg` returns a hand-built 1200×630 SVG (subtotal, top three items, "WELL SPENT" stamp). SVG og:images render in iMessage, Slack, Discord and LinkedIn; Twitter falls back to a plain link card. Chosen over satori/@vercel/og to avoid a heavy native font/rasteriser dep just for the unfurl.
 
 ## State
 

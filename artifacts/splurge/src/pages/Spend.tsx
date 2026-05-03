@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { useComposeSpend } from "@workspace/api-client-react";
 import { useStore } from "../store";
+import { playSound } from "../lib/sound";
 
 export default function Spend() {
   const [, setLocation] = useLocation();
@@ -34,6 +35,9 @@ export default function Spend() {
       setLocation("/stack");
       return;
     }
+    // The "Spend It →" tap that brought us here was the user gesture
+    // that unlocks audio for the first time in this session.
+    playSound("commit");
     tryCompose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

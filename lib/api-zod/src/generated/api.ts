@@ -276,3 +276,60 @@ export const GetDiscountsResponseItem = zod.object({
     ),
 });
 export const GetDiscountsResponse = zod.array(GetDiscountsResponseItem);
+
+/**
+ * @summary Persist a receipt and mint a shareable slug
+ */
+export const shareReceiptBodyItemsMax = 40;
+
+export const ShareReceiptBody = zod.object({
+  items: zod
+    .array(
+      zod.object({
+        id: zod.union([zod.number(), zod.string()]),
+        title: zod.string(),
+        price: zod.number(),
+        currency: zod.string(),
+        category: zod.string(),
+        location: zod.string().nullish(),
+        externalUrl: zod.string().nullish(),
+        priceSource: zod.string().nullish(),
+        lastVerifiedAt: zod.string().nullish(),
+      }),
+    )
+    .min(1)
+    .max(shareReceiptBodyItemsMax),
+  subtotal: zod.number(),
+  remainder: zod.number(),
+  currency: zod.string(),
+  narrative: zod.string(),
+});
+
+/**
+ * @summary Fetch a previously-shared receipt by slug
+ */
+export const GetSharedReceiptParams = zod.object({
+  slug: zod.coerce.string(),
+});
+
+export const GetSharedReceiptResponse = zod.object({
+  slug: zod.string(),
+  items: zod.array(
+    zod.object({
+      id: zod.union([zod.number(), zod.string()]),
+      title: zod.string(),
+      price: zod.number(),
+      currency: zod.string(),
+      category: zod.string(),
+      location: zod.string().nullish(),
+      externalUrl: zod.string().nullish(),
+      priceSource: zod.string().nullish(),
+      lastVerifiedAt: zod.string().nullish(),
+    }),
+  ),
+  subtotal: zod.number(),
+  remainder: zod.number(),
+  currency: zod.string(),
+  narrative: zod.string(),
+  createdAt: zod.string(),
+});

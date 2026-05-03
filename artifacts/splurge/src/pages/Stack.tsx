@@ -4,6 +4,7 @@ import { motion, useMotionValue, useTransform, animate, AnimatePresence } from "
 import { useGetStack } from "@workspace/api-client-react";
 import type { Item } from "@workspace/api-client-react";
 import { useStore, normalizedVibe, formatMoney, formatVerified, isLive, isStale, merchantOf } from "../store";
+import { useSound } from "../lib/sound";
 
 const SHUFFLE_LABELS = [
   "— A different kind of want —",
@@ -123,7 +124,9 @@ export default function StackPage() {
   const noFade = useTransform(x, [-180, 0], [1, 0]);
   const upHint = useTransform(y, [-150, 0], [1, 0]);
 
+  const playSound = useSound();
   const consume = (kept: boolean) => {
+    playSound("swipe");
     if (top && kept) pushRight(top.id);
     setDeck((d) => d.slice(1));
     setFlipped(false);

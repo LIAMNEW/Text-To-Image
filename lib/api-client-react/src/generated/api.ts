@@ -24,6 +24,9 @@ import type {
   HealthStatus,
   Item,
   MoodImage,
+  ShareReceiptRequest,
+  ShareReceiptResponse,
+  SharedReceipt,
   SpendRequest,
   SpendResponse,
   StackRequest,
@@ -531,3 +534,176 @@ export const useGetDiscounts = <
 > => {
   return useMutation(getGetDiscountsMutationOptions(options));
 };
+
+/**
+ * @summary Persist a receipt and mint a shareable slug
+ */
+export const getShareReceiptUrl = () => {
+  return `/api/receipts`;
+};
+
+export const shareReceipt = async (
+  shareReceiptRequest: ShareReceiptRequest,
+  options?: RequestInit,
+): Promise<ShareReceiptResponse> => {
+  return customFetch<ShareReceiptResponse>(getShareReceiptUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(shareReceiptRequest),
+  });
+};
+
+export const getShareReceiptMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof shareReceipt>>,
+    TError,
+    { data: BodyType<ShareReceiptRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof shareReceipt>>,
+  TError,
+  { data: BodyType<ShareReceiptRequest> },
+  TContext
+> => {
+  const mutationKey = ["shareReceipt"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof shareReceipt>>,
+    { data: BodyType<ShareReceiptRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return shareReceipt(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ShareReceiptMutationResult = NonNullable<
+  Awaited<ReturnType<typeof shareReceipt>>
+>;
+export type ShareReceiptMutationBody = BodyType<ShareReceiptRequest>;
+export type ShareReceiptMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Persist a receipt and mint a shareable slug
+ */
+export const useShareReceipt = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof shareReceipt>>,
+    TError,
+    { data: BodyType<ShareReceiptRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof shareReceipt>>,
+  TError,
+  { data: BodyType<ShareReceiptRequest> },
+  TContext
+> => {
+  return useMutation(getShareReceiptMutationOptions(options));
+};
+
+/**
+ * @summary Fetch a previously-shared receipt by slug
+ */
+export const getGetSharedReceiptUrl = (slug: string) => {
+  return `/api/receipts/${slug}`;
+};
+
+export const getSharedReceipt = async (
+  slug: string,
+  options?: RequestInit,
+): Promise<SharedReceipt> => {
+  return customFetch<SharedReceipt>(getGetSharedReceiptUrl(slug), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSharedReceiptQueryKey = (slug: string) => {
+  return [`/api/receipts/${slug}`] as const;
+};
+
+export const getGetSharedReceiptQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSharedReceipt>>,
+  TError = ErrorType<void>,
+>(
+  slug: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSharedReceipt>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSharedReceiptQueryKey(slug);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getSharedReceipt>>
+  > = ({ signal }) => getSharedReceipt(slug, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!slug,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSharedReceipt>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSharedReceiptQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSharedReceipt>>
+>;
+export type GetSharedReceiptQueryError = ErrorType<void>;
+
+/**
+ * @summary Fetch a previously-shared receipt by slug
+ */
+
+export function useGetSharedReceipt<
+  TData = Awaited<ReturnType<typeof getSharedReceipt>>,
+  TError = ErrorType<void>,
+>(
+  slug: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSharedReceipt>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSharedReceiptQueryOptions(slug, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}

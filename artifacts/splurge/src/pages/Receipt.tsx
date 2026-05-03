@@ -1,8 +1,10 @@
 import { useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { motion } from "framer-motion";
 import { toPng } from "html-to-image";
-import { useStore, formatMoney, formatVerified, isLive, isStale, merchantOf } from "../store";
+import { useShareReceipt } from "@workspace/api-client-react";
+import { useStore } from "../store";
+import ReceiptView from "../components/ReceiptView";
+import SoundToggle from "../components/SoundToggle";
 
 export default function Receipt() {
   const [, setLocation] = useLocation();
@@ -10,7 +12,9 @@ export default function Receipt() {
   const reset = useStore((s) => s.reset);
   const ref = useRef<HTMLDivElement | null>(null);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [shareStatus, setShareStatus] = useState<"idle" | "minting" | "copied" | "error">("idle");
   const [exporting, setExporting] = useState(false);
+  const share = useShareReceipt();
 
   if (!receipt) {
     return (
@@ -40,9 +44,7 @@ export default function Receipt() {
       if (document.fonts && "ready" in document.fonts) {
         await document.fonts.ready;
       }
-      // give react one frame to apply the exporting class so links render flat
       await new Promise((r) => requestAnimationFrame(() => r(null)));
-      // Run twice — first pass primes images/fonts, second captures cleanly.
       await toPng(ref.current, {
         cacheBust: true,
         pixelRatio: 2,
@@ -68,153 +70,110 @@ export default function Receipt() {
     }
   };
 
-  const liveCount = receipt.items.filter((i) => isLive(i.priceSource, i.lastVerifiedAt)).length;
-  const latestVerified = receipt.items
-    .map((i) => (i.lastVerifiedAt ? Date.parse(i.lastVerifiedAt) : 0))
-    .reduce((a, b) => Math.max(a, b), 0);
-  const latestVerifiedLabel = latestVerified
-    ? formatVerified(new Date(latestVerified).toISOString())
-    : null;
+  const onShare = async () => {
+    if (shareStatus === "minting") return;
+    setShareStatus("minting");
+    try {
+      const data = await share.mutateAsync({
+        data: {
+          items: receipt.items.map((i) => ({
+            id: i.id,
+            title: i.title,
+            price: i.price,
+            currency: i.currency,
+            category: i.category,
+            location: i.location ?? null,
+            externalUrl: i.externalUrl ?? null,
+            priceSource: i.priceSource ?? null,
+            lastVerifiedAt: i.lastVerifiedAt ?? null,
+          })),
+          subtotal: receipt.subtotal,
+          remainder: receipt.remainder,
+          currency: receipt.currency,
+          narrative: receipt.narrative,
+        },
+      });
+      const url = `${window.location.origin}/r/${data.slug}`;
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch {
+        // Clipboard may be unavailable on insecure origins; fall back to a
+        // visible prompt so the user can copy by hand.
+        window.prompt("Copy your share link:", url);
+      }
+      setShareStatus("copied");
+      setTimeout(() => setShareStatus("idle"), 2800);
+    } catch (e) {
+      console.error(e);
+      setShareStatus("error");
+      setTimeout(() => setShareStatus("idle"), 2800);
+    }
+  };
 
   const beginAgain = () => {
     reset();
     setLocation("/");
   };
 
+  const shareLabel =
+    shareStatus === "minting"
+      ? "Sharing…"
+      : shareStatus === "copied"
+        ? "Link copied ✓"
+        : shareStatus === "error"
+          ? "Try again →"
+          : "Share →";
+
+  const saveLabel =
+    saveStatus === "saving"
+      ? "Saving…"
+      : saveStatus === "saved"
+        ? "Saved ✓"
+        : saveStatus === "error"
+          ? "Try again →"
+          : "Save as image →";
+
   return (
     <div className="min-h-screen w-full paper-noise relative">
-      <div className="px-6 pt-6 flex items-center justify-between">
+      <div className="px-6 pt-6 flex items-center justify-between gap-4">
         <button onClick={beginAgain} className="eyebrow hover:text-ink">
           ← Begin again
         </button>
-        <div className="eyebrow">SPLURGE / RECEIPT</div>
-        <button onClick={save} className="eyebrow text-accent hover:text-ink">
-          {saveStatus === "saving"
-            ? "Saving…"
-            : saveStatus === "saved"
-              ? "Saved ✓"
-              : saveStatus === "error"
-                ? "Try again →"
-                : "Save as image →"}
-        </button>
+        <div className="flex items-center gap-6">
+          <div className="eyebrow">SPLURGE / RECEIPT</div>
+          <SoundToggle />
+        </div>
+        <div className="flex items-center gap-6">
+          <button onClick={onShare} className="eyebrow text-accent hover:text-ink">
+            {shareLabel}
+          </button>
+          <button onClick={save} className="eyebrow text-accent hover:text-ink">
+            {saveLabel}
+          </button>
+        </div>
       </div>
 
       <div className="px-4 sm:px-6 py-10 flex justify-center">
-        <motion.div
-          ref={ref}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease: [0.32, 0.72, 0, 1] }}
-          className="relative w-full max-w-[560px] bg-card px-8 sm:px-12 py-12"
-          style={{
-            boxShadow:
-              "0 1px 2px rgba(26,24,20,0.04), 0 24px 60px rgba(26,24,20,0.10)",
-          }}
-        >
-          <div className="text-center mb-1">
-            <div className="eyebrow">SPLURGE — A RECORD OF GOOD DECISIONS</div>
-          </div>
-          <div className="text-center mb-10">
-            <div className="text-[12px] text-mute num">{date}</div>
-          </div>
-
-          <div className="border-t border-rule-strong border-dashed mb-6" />
-
-          <div className="space-y-3 mb-8">
-            {receipt.items.map((it) => {
-              const verified = formatVerified(it.lastVerifiedAt);
-              const live = isLive(it.priceSource, it.lastVerifiedAt);
-              const stale = isStale(it.priceSource, it.lastVerifiedAt);
-              const merchant = merchantOf(it.externalUrl);
-              const titleClass =
-                "serif text-[18px] leading-tight pr-1 max-w-[70%]" +
-                (it.externalUrl && !exporting
-                  ? " text-ink hover:text-accent hover:underline underline-offset-4 decoration-accent transition-colors duration-200"
-                  : "");
-              const freshnessLabel = live && verified
-                ? `Live · ${verified}`
-                : stale && verified
-                  ? `Last verified · ${verified}`
-                  : null;
-              const captionParts = [freshnessLabel, merchant].filter(Boolean) as string[];
-              return (
-                <div key={it.id}>
-                  <div className="leader text-[14px]">
-                    {it.externalUrl && !exporting ? (
-                      <a
-                        href={it.externalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={titleClass}
-                      >
-                        {it.title}
-                      </a>
-                    ) : (
-                      <span className={titleClass}>{it.title}</span>
-                    )}
-                    <span className="leader-fill" />
-                    <span className="serif text-[18px] num whitespace-nowrap pl-1">
-                      {formatMoney(it.price, it.currency)}
-                    </span>
-                  </div>
-                  {captionParts.length > 0 && (
-                    <div className="text-[10px] text-mute pl-0.5 mt-0.5 num tracking-wider uppercase">
-                      {captionParts.join(" · ")}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="border-t border-rule-strong border-dashed mb-4" />
-
-          <div className="leader text-[14px] mb-2">
-            <span className="eyebrow">Subtotal</span>
-            <span className="leader-fill" />
-            <span className="serif text-[22px] num">
-              {formatMoney(receipt.subtotal, receipt.currency)}
-            </span>
-          </div>
-          <div className="leader text-[14px] mb-10">
-            <span className="eyebrow">Remainder</span>
-            <span className="leader-fill" />
-            <span className="serif text-[22px] num text-mute">
-              {formatMoney(receipt.remainder, receipt.currency)}
-            </span>
-          </div>
-
-          <div className="border-t border-rule-strong border-dashed mb-8" />
-
-          <p className="serif-it text-[19px] leading-snug text-ink/85 text-center mb-12">
-            “{receipt.narrative}”
-          </p>
-
-          <div className="relative flex items-center justify-center mt-4 mb-2">
-            <div
-              className="border-[3px] border-accent text-accent serif-it text-[28px] tracking-wide px-6 py-1 -rotate-[8deg] select-none"
-              style={{ letterSpacing: "0.06em" }}
-            >
-              WELL SPENT
-            </div>
-          </div>
-
-          <div className="text-center mt-10">
-            <div className="eyebrow num">
-              {receipt.items.length} ITEMS · COMPOSED BY SPLURGE
-            </div>
-            {latestVerifiedLabel && (
-              <div className="text-[10px] text-mute num mt-1 tracking-wider uppercase">
-                {liveCount > 0
-                  ? `${liveCount} live price${liveCount === 1 ? "" : "s"} · last verified ${latestVerifiedLabel}`
-                  : `Last verified ${latestVerifiedLabel}`}
-              </div>
-            )}
-          </div>
-        </motion.div>
+        <ReceiptView
+          innerRef={ref}
+          items={receipt.items}
+          subtotal={receipt.subtotal}
+          remainder={receipt.remainder}
+          currency={receipt.currency}
+          narrative={receipt.narrative}
+          date={date}
+          animateReveal
+          exporting={exporting}
+        />
       </div>
 
       <div className="px-6 pb-10 flex justify-center gap-8">
+        <button
+          onClick={onShare}
+          className="serif-it text-[18px] border-b border-ink hover:border-accent hover:text-accent transition-colors duration-300"
+        >
+          {shareStatus === "copied" ? "Link copied ✓" : "Share this receipt"}
+        </button>
         <button
           onClick={save}
           className="serif-it text-[18px] border-b border-ink hover:border-accent hover:text-accent transition-colors duration-300"

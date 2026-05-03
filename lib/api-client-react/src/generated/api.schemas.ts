@@ -216,6 +216,48 @@ export interface ConciergeResponse {
   remainder: number;
 }
 
+export interface SharedReceiptItem {
+  id: number | string;
+  title: string;
+  price: number;
+  currency: string;
+  category: string;
+  /** @nullable */
+  location?: string | null;
+  /** @nullable */
+  externalUrl?: string | null;
+  /** @nullable */
+  priceSource?: string | null;
+  /** @nullable */
+  lastVerifiedAt?: string | null;
+}
+
+export interface ShareReceiptRequest {
+  /**
+   * @minItems 1
+   * @maxItems 40
+   */
+  items: SharedReceiptItem[];
+  subtotal: number;
+  remainder: number;
+  currency: string;
+  narrative: string;
+}
+
+export interface ShareReceiptResponse {
+  slug: string;
+}
+
+export interface SharedReceipt {
+  slug: string;
+  items: SharedReceiptItem[];
+  subtotal: number;
+  remainder: number;
+  currency: string;
+  narrative: string;
+  createdAt: string;
+}
+
 export type DiscountsRequestScope =
   (typeof DiscountsRequestScope)[keyof typeof DiscountsRequestScope];
 

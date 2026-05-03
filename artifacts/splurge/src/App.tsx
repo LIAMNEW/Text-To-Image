@@ -9,6 +9,7 @@ import Spend from "./pages/Spend";
 import Receipt from "./pages/Receipt";
 import Concierge from "./pages/Concierge";
 import Discounts from "./pages/Discounts";
+import SharedReceipt from "./pages/SharedReceipt";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,6 +37,7 @@ function PageShell() {
           <Route path="/receipt" component={Receipt} />
           <Route path="/concierge" component={Concierge} />
           <Route path="/discounts" component={Discounts} />
+          <Route path="/r/:slug" component={SharedReceipt} />
           <Route component={Threshold} />
         </Switch>
       </motion.div>

@@ -9,6 +9,7 @@ import {
 } from "framer-motion";
 import { useGetDiscounts, type DiscountCard } from "@workspace/api-client-react";
 import { useStore, formatMoney, formatExpiry, merchantOf, type Scope } from "../store";
+import { useSound } from "../lib/sound";
 
 const SCOPES: { v: Scope; label: string }[] = [
   { v: "local", label: "Local" },
@@ -165,8 +166,10 @@ export default function Discounts() {
   const rotate = useTransform(x, [-300, 0, 300], [-15, 0, 15]);
   const yesGlow = useTransform(x, [0, 180], [0, 1]);
   const noFade = useTransform(x, [-180, 0], [1, 0]);
+  const playSound = useSound();
 
   const consume = (kept: boolean) => {
+    playSound("swipe");
     if (top && kept) {
       addWatching(top);
       setKeptCount((c) => c + 1);

@@ -6,6 +6,7 @@ import spendRouter from "./spend";
 import adminRouter from "./admin";
 import conciergeRouter from "./concierge";
 import discountsRouter from "./discounts";
+import receiptsRouter from "./receipts";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(spendRouter);
 router.use(adminRouter);
 router.use(conciergeRouter);
 router.use(discountsRouter);
+router.use(receiptsRouter);
 
 export default router;
