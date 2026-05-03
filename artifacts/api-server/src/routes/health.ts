@@ -4,12 +4,46 @@ import { pool } from "@workspace/db";
 
 const router: IRouter = Router();
 
-// Cache the Anthropic env check on boot — it doesn't change at runtime
-// and we don't want every probe doing string lookups in process.env.
-const anthropicConfigured = Boolean(
-  process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY &&
-    process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL,
-);
+const ANTHROPIC_BASE_URL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
+const ANTHROPIC_API_KEY = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
+const anthropicConfigured = Boolean(ANTHROPIC_API_KEY && ANTHROPIC_BASE_URL);
+
+// Cache the upstream probe so a hot deploy probe loop doesn't hammer
+// the Anthropic proxy on every /healthz hit. 30s window is enough to
+// catch outages quickly without amplifying load during one.
+const ANTHROPIC_CACHE_MS = 30_000;
+let anthropicCache: { at: number; ok: boolean } | null = null;
+
+async function probeAnthropic(): Promise<boolean> {
+  if (!anthropicConfigured) return false;
+  const now = Date.now();
+  if (anthropicCache && now - anthropicCache.at < ANTHROPIC_CACHE_MS) {
+    return anthropicCache.ok;
+  }
+  // Lightweight reachability check — any HTTP response from the proxy
+  // (including 4xx auth pushback) means the upstream is up. Only a
+  // network-level failure or our 1s timeout counts as down.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1000);
+  let ok = false;
+  try {
+    const res = await fetch(`${ANTHROPIC_BASE_URL}/v1/models`, {
+      method: "GET",
+      headers: {
+        "x-api-key": ANTHROPIC_API_KEY ?? "",
+        "anthropic-version": "2023-06-01",
+      },
+      signal: controller.signal,
+    });
+    ok = res.status > 0 && res.status < 600;
+  } catch {
+    ok = false;
+  } finally {
+    clearTimeout(timer);
+  }
+  anthropicCache = { at: now, ok };
+  return ok;
+}
 
 async function pingDb(): Promise<boolean> {
   // 750ms cap so a hung DB doesn't stall the deploy probe. We can't
@@ -57,15 +91,22 @@ async function pingDb(): Promise<boolean> {
 }
 
 router.get("/healthz", async (req, res) => {
-  let dbOk = false;
-  try {
-    dbOk = await pingDb();
-  } catch (err) {
-    req.log.warn({ err }, "Healthz db ping failed");
-  }
+  // Run both probes in parallel — neither depends on the other and we
+  // don't want a slow Anthropic round-trip serialized behind a fast
+  // local DB ping (or vice versa).
+  const [dbOk, anthropicOk] = await Promise.all([
+    pingDb().catch((err) => {
+      req.log.warn({ err }, "Healthz db ping failed");
+      return false;
+    }),
+    probeAnthropic().catch((err) => {
+      req.log.warn({ err }, "Healthz Anthropic probe failed");
+      return false;
+    }),
+  ]);
   const checks = {
     db: dbOk ? ("ok" as const) : ("fail" as const),
-    anthropic: anthropicConfigured ? ("ok" as const) : ("fail" as const),
+    anthropic: anthropicOk ? ("ok" as const) : ("fail" as const),
   };
   const status =
     checks.db === "ok" && checks.anthropic === "ok"
