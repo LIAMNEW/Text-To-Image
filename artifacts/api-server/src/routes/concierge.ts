@@ -32,15 +32,65 @@ function imageFor(category: string): string {
   return FALLBACK_IMAGES[k] ?? FALLBACK_IMAGES.experiences;
 }
 
-router.post("/concierge/compose", async (req, res): Promise<void> => {
-  const parsed = ConciergeComposeBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
-  const { prompt, budget, currency, scope, history, previousItems } = parsed.data;
-  const cur = currency ?? "AUD";
+const ALLOWED_CATEGORIES = new Set([
+  "shopping",
+  "experiences",
+  "holiday",
+  "cars",
+  "food",
+]);
 
+function sanitizeItem(it: ParsedItem, idx: number, cur: string) {
+  const id = (it.id && typeof it.id === "string" ? it.id : `c-${Date.now()}-${idx}`).slice(0, 60);
+  const price = Number(it.price) || 0;
+  const rawCat = String(it.category || "experiences").toLowerCase();
+  const category = ALLOWED_CATEGORIES.has(rawCat) ? rawCat : "experiences";
+  return {
+    id,
+    category,
+    title: String(it.title || "Untitled").slice(0, 120),
+    description: String(it.description || "").slice(0, 240),
+    price: Math.round(price),
+    currency: it.currency || cur,
+    location: String(it.location || "").slice(0, 80),
+    externalUrl:
+      typeof it.externalUrl === "string" && /^https?:\/\//.test(it.externalUrl)
+        ? it.externalUrl
+        : null,
+    imageUrl:
+      typeof it.imageUrl === "string" && /^https?:\/\//.test(it.imageUrl)
+        ? it.imageUrl
+        : imageFor(category),
+  };
+}
+
+function enforceBudget<T extends { price: number }>(
+  items: T[],
+  budget: number | null | undefined,
+): T[] {
+  if (!budget || budget <= 0) return items;
+  let kept = items.slice();
+  let total = kept.reduce((s, i) => s + i.price, 0);
+  while (total > budget && kept.length > 1) {
+    const popped = kept[kept.length - 1];
+    kept = kept.slice(0, -1);
+    total -= popped.price;
+  }
+  if (kept.length === 1 && kept[0].price > budget) {
+    kept = [];
+  }
+  return kept;
+}
+
+function buildPrompt(input: {
+  prompt: string;
+  budget?: number | null;
+  scope?: string | null;
+  currency: string;
+  history?: { role: string; content: string }[];
+  previousItems?: { title: string; location: string; price: number }[];
+}, ndjson: boolean) {
+  const { prompt, budget, scope, currency: cur, history, previousItems } = input;
   const historyBlock =
     history && history.length > 0
       ? "\nConversation so far:\n" +
@@ -61,9 +111,10 @@ router.post("/concierge/compose", async (req, res): Promise<void> => {
   if (budget && budget > 0) constraints.push(`Budget: ${cur} ${budget.toFixed(0)} (do not exceed).`);
   if (scope) constraints.push(`Scope preference: ${scope}.`);
 
-  const system = `You are the SPLURGE Concierge — a private members' club personal curator. The voice is knowing, slightly wry, quietly indulgent, vintage. Never use the words 'imagine', 'dream', 'experience', 'journey', 'unforgettable'. Avoid emojis. You compose real, plausible items — restaurants, hotels, objects, experiences — that exist in the world. Always reply with a single JSON object.`;
+  const system = `You are the SPLURGE Concierge — a private members' club personal curator. The voice is knowing, slightly wry, quietly indulgent, vintage. Never use the words 'imagine', 'dream', 'experience', 'journey', 'unforgettable'. Avoid emojis. You compose real, plausible items — restaurants, hotels, objects, experiences — that exist in the world.`;
 
-  const userMsg = `Member's request: "${prompt}"
+  if (!ndjson) {
+    const userMsg = `Member's request: "${prompt}"
 ${constraints.join("\n")}
 ${historyBlock}
 ${previousBlock}
@@ -88,6 +139,42 @@ Return ONLY a single JSON object (no markdown, no prose) with this exact shape:
     }
   ]
 }`;
+    return { system: `${system} Always reply with a single JSON object.`, userMsg };
+  }
+
+  // NDJSON streaming variant: emit one compact JSON event per line.
+  const userMsg = `Member's request: "${prompt}"
+${constraints.join("\n")}
+${historyBlock}
+${previousBlock}
+
+Compose a coherent day or collection of 3 to 6 items in response. Each item must include a real-feeling merchant, a precise location, and a sensible price in ${cur}.
+
+OUTPUT FORMAT — STRICT:
+Emit a stream of newline-delimited JSON events. One JSON object per line, no markdown, no prose, no code fences, no blank lines, no comments. Emit events in this exact order:
+
+1. First line: {"type":"reply","text":"<one short conversational line addressing the member directly, ~20 words, acknowledging their prompt or their last follow-up>"}
+2. Second line: {"type":"narrative","text":"<one short paragraph (~40 words), present-tense, second-person, the SPLURGE voice — sets the scene for the day>"}
+3. Then 3 to 6 lines, each one item, in order of priority (most important first):
+{"type":"item","item":{"id":"c-<short-slug>","category":"<shopping|experiences|holiday|cars|food>","title":"<item title>","description":"<one sentence, ~16 words>","price":<number>,"currency":"${cur}","location":"<City, Country or 'Online'>","externalUrl":"<https://... a real, plausible deep link; null if truly impossible>","imageUrl":null}}
+
+Each line must be a single complete JSON object with no embedded raw newlines. End every event with a newline. Do not wrap in an array. Do not include any other text.`;
+  return { system, userMsg };
+}
+
+router.post("/concierge/compose", async (req, res): Promise<void> => {
+  const parsed = ConciergeComposeBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const { prompt, budget, currency, scope, history, previousItems } = parsed.data;
+  const cur = currency ?? "AUD";
+
+  const { system, userMsg } = buildPrompt(
+    { prompt, budget, scope, currency: cur, history, previousItems },
+    false,
+  );
 
   let payload: { narrative: string; reply: string; items: ParsedItem[] } | null = null;
   try {
@@ -114,63 +201,8 @@ Return ONLY a single JSON object (no markdown, no prose) with this exact shape:
     return;
   }
 
-  // Sanitize + enrich. Constraints mirror the OpenAPI schema so the
-  // response always validates: category is clamped to the published
-  // enum, and title/description/location respect their declared
-  // maxLengths. Anything the model returns outside these bounds is
-  // truncated or coerced rather than rejected.
-  const ALLOWED_CATEGORIES = new Set([
-    "shopping",
-    "experiences",
-    "holiday",
-    "cars",
-    "food",
-  ]);
-  const rawItems = payload.items.slice(0, 6).map((it, idx) => {
-    const id = (it.id && typeof it.id === "string" ? it.id : `c-${Date.now()}-${idx}`).slice(0, 60);
-    const price = Number(it.price) || 0;
-    const rawCat = String(it.category || "experiences").toLowerCase();
-    const category = ALLOWED_CATEGORIES.has(rawCat) ? rawCat : "experiences";
-    return {
-      id,
-      category,
-      title: String(it.title || "Untitled").slice(0, 120),
-      description: String(it.description || "").slice(0, 240),
-      price: Math.round(price),
-      currency: it.currency || cur,
-      location: String(it.location || "").slice(0, 80),
-      externalUrl:
-        typeof it.externalUrl === "string" && /^https?:\/\//.test(it.externalUrl)
-          ? it.externalUrl
-          : null,
-      imageUrl:
-        typeof it.imageUrl === "string" && /^https?:\/\//.test(it.imageUrl)
-          ? it.imageUrl
-          : imageFor(category),
-    };
-  });
-
-  // Server-side budget enforcement: trim items from the tail (the
-  // model is prompted to put higher-priority anchors first, so the
-  // tail is the most disposable) until the total fits the requested
-  // budget. The model is also instructed to respect the budget, but we
-  // cannot trust that, so we enforce it here.
-  let items = rawItems;
-  if (budget && budget > 0) {
-    let total = items.reduce((s, i) => s + i.price, 0);
-    while (total > budget && items.length > 1) {
-      const popped = items[items.length - 1];
-      items = items.slice(0, -1);
-      total -= popped.price;
-    }
-    // If a lone item still exceeds the budget, drop it entirely rather
-    // than returning a negative remainder. An empty items array signals
-    // the UI to ask the member for either a higher budget or a less
-    // ambitious brief — strict adherence over silent overspend.
-    if (items.length === 1 && items[0].price > budget) {
-      items = [];
-    }
-  }
+  const rawItems = payload.items.slice(0, 6).map((it, idx) => sanitizeItem(it, idx, cur));
+  const items = enforceBudget(rawItems, budget);
 
   const subtotal = items.reduce((s, i) => s + i.price, 0);
   const remainder =
@@ -187,6 +219,167 @@ Return ONLY a single JSON object (no markdown, no prose) with this exact shape:
   };
 
   res.json(ConciergeComposeResponse.parse(response));
+});
+
+// ---------------------------------------------------------------------------
+// Streaming variant — same input as /concierge/compose, but emits SSE events
+// as Claude commits each piece. The client consumes this with fetch +
+// ReadableStream and reveals items the instant they arrive. Falls back to
+// the non-streaming endpoint above on any client-side stream failure.
+// ---------------------------------------------------------------------------
+
+router.post("/concierge/compose/stream", async (req, res): Promise<void> => {
+  const parsed = ConciergeComposeBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const { prompt, budget, currency, scope, history, previousItems } = parsed.data;
+  const cur = currency ?? "AUD";
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders?.();
+
+  const send = (event: string, data: unknown) => {
+    res.write(`event: ${event}\n`);
+    res.write(`data: ${JSON.stringify(data)}\n\n`);
+  };
+
+  // Heartbeat so intermediaries don't close the idle connection while we
+  // wait for the first model token.
+  const heartbeat = setInterval(() => {
+    res.write(`: ping\n\n`);
+  }, 15000);
+
+  const { system, userMsg } = buildPrompt(
+    { prompt, budget, scope, currency: cur, history, previousItems },
+    true,
+  );
+
+  let reply = "";
+  let narrative = "";
+  const collectedItems: ReturnType<typeof sanitizeItem>[] = [];
+  let buffer = "";
+  // Tied to the response lifetime so we can actively cancel the upstream
+  // Anthropic stream the moment the client disconnects, rather than
+  // continuing to consume tokens for a response no one is reading.
+  // NOTE: `req.on("close")` fires when the *request body* finishes (not
+  // the connection) on modern Node, which would abort instantly for a
+  // POST. The response's "close" event is the one that fires on actual
+  // client disconnect — we just have to gate on writableEnded so a
+  // normal res.end() doesn't trip the abort.
+  const abortController = new AbortController();
+  const cleanup = () => {
+    clearInterval(heartbeat);
+  };
+  res.on("close", () => {
+    if (!res.writableEnded) abortController.abort();
+    cleanup();
+  });
+
+  const handleLine = (rawLine: string) => {
+    const line = rawLine.trim();
+    if (!line) return;
+    // Tolerate occasional stray code fences from the model.
+    if (line.startsWith("```") || line === "```") return;
+    let evt: { type?: string; text?: string; item?: ParsedItem };
+    try {
+      evt = JSON.parse(line);
+    } catch {
+      // Ignore malformed lines — the model occasionally emits a partial
+      // before recovering. Better to drop than to crash the stream.
+      return;
+    }
+    if (!evt || typeof evt !== "object" || typeof evt.type !== "string") return;
+    if (evt.type === "reply" && typeof evt.text === "string") {
+      reply = evt.text.slice(0, 240);
+      send("reply", { text: reply });
+    } else if (evt.type === "narrative" && typeof evt.text === "string") {
+      narrative = evt.text.slice(0, 400);
+      send("narrative", { text: narrative });
+    } else if (evt.type === "item" && evt.item && typeof evt.item === "object") {
+      if (collectedItems.length >= 6) return;
+      const sanitized = sanitizeItem(evt.item, collectedItems.length, cur);
+      collectedItems.push(sanitized);
+      send("item", { item: sanitized });
+    }
+  };
+
+  try {
+    const stream = anthropic.messages.stream(
+      {
+        model: "claude-sonnet-4-6",
+        max_tokens: 4096,
+        system,
+        messages: [{ role: "user", content: userMsg }],
+      },
+      { signal: abortController.signal },
+    );
+
+    for await (const event of stream) {
+      if (abortController.signal.aborted) break;
+      if (
+        event.type === "content_block_delta" &&
+        event.delta.type === "text_delta"
+      ) {
+        buffer += event.delta.text;
+        let nl = buffer.indexOf("\n");
+        while (nl !== -1) {
+          const line = buffer.slice(0, nl);
+          buffer = buffer.slice(nl + 1);
+          handleLine(line);
+          nl = buffer.indexOf("\n");
+        }
+      }
+    }
+    // Flush any trailing line without a newline terminator.
+    if (buffer.trim().length > 0) handleLine(buffer);
+  } catch (err) {
+    req.log.warn({ err }, "Concierge streaming call failed");
+    send("error", { error: "stream_failed" });
+    cleanup();
+    res.end();
+    return;
+  }
+
+  if (collectedItems.length === 0) {
+    send("error", { error: "empty" });
+    cleanup();
+    res.end();
+    return;
+  }
+
+  // Server-side budget enforcement. The streamed list may exceed the
+  // budget; the canonical 'done' event tells the client which items to
+  // keep. The client reconciles its in-progress list against this.
+  const items = enforceBudget(collectedItems, budget);
+  const subtotal = items.reduce((s, i) => s + i.price, 0);
+  const remainder =
+    budget && budget > 0 ? Math.max(0, Math.round(budget - subtotal)) : 0;
+
+  const finalPayload = {
+    narrative,
+    reply,
+    items,
+    currency: cur,
+    subtotal,
+    budget: budget ?? null,
+    remainder,
+  };
+
+  try {
+    const validated = ConciergeComposeResponse.parse(finalPayload);
+    send("done", validated);
+  } catch (err) {
+    req.log.warn({ err }, "Concierge stream final payload failed validation");
+    send("error", { error: "invalid_final" });
+  }
+
+  cleanup();
+  res.end();
 });
 
 export default router;

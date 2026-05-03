@@ -5,6 +5,7 @@ import {
   useConciergeCompose,
   type ConciergeItem,
   type ConciergeMessage,
+  type ConciergeRequest,
 } from "@workspace/api-client-react";
 import { useStore, formatMoney, merchantOf } from "../store";
 
@@ -41,16 +42,70 @@ export default function Concierge() {
     return () => clearTimeout(t);
   }, []);
 
-  // Reveal items one by one
+  // Reveal items one by one. When streaming, items already arrive one at
+  // a time from the server, so this gentle reveal is mostly a no-op (it
+  // catches up nearly instantly). For the non-streaming fallback path it
+  // restores the original staggered feel.
   useEffect(() => {
     if (revealCount >= items.length) return;
-    const t = setTimeout(() => setRevealCount((c) => c + 1), 650);
+    const t = setTimeout(() => setRevealCount((c) => c + 1), 120);
     return () => clearTimeout(t);
   }, [revealCount, items.length]);
 
-  const sendCompose = (userPrompt: string, isFollowUp = false) => {
+  const runFallback = (
+    body: ConciergeRequest,
+    nextTurns: Turn[],
+    isFollowUp: boolean,
+  ) => {
+    compose.mutate(
+      { data: body },
+      {
+        onSuccess: (data) => {
+          setItems(data.items);
+          setLatestNarrative(data.narrative || "");
+          setLatestSubtotal(data.subtotal ?? 0);
+          setLatestRemainder(data.remainder ?? 0);
+          setLatestBudget(data.budget ?? null);
+          setLatestCurrency(data.currency ?? "AUD");
+          setRevealCount(0);
+          setTurns([
+            ...nextTurns,
+            { role: "concierge", content: data.reply || data.narrative },
+          ]);
+          setHasComposed(true);
+          setComposing(false);
+          if (isFollowUp) setFollowCount((c) => c + 1);
+          setTimeout(() => followRef.current?.focus(), 800);
+        },
+        onError: () => {
+          setTurns([
+            ...nextTurns,
+            {
+              role: "concierge",
+              content:
+                "The concierge has stepped away for a moment. Try once more — perhaps with a touch more detail.",
+            },
+          ]);
+          setComposing(false);
+        },
+      },
+    );
+  };
+
+  const sendCompose = async (userPrompt: string, isFollowUp = false) => {
     if (!userPrompt.trim()) return;
     setComposing(true);
+    // Reset prior composition so streamed items don't visually merge with
+    // the last turn's day. The previous list is still sent to the server
+    // via `previousItems` so the model can revise rather than restart.
+    const previousItemsForRequest = items;
+    setItems([]);
+    setRevealCount(0);
+    setLatestNarrative("");
+    setLatestSubtotal(0);
+    setLatestRemainder(0);
+    setLatestBudget(null);
+
     const newTurn: Turn = { role: "user", content: userPrompt.trim() };
     const nextTurns = [...turns, newTurn];
     setTurns(nextTurns);
@@ -69,50 +124,84 @@ export default function Concierge() {
     const effectiveBudget =
       overrideBudget ?? (storeBudget > 0 ? storeBudget : null);
 
-    compose.mutate(
-      {
-        data: {
-          prompt: userPrompt.trim(),
-          budget: effectiveBudget,
-          scope: storeScope ?? null,
-          currency: "AUD",
-          history,
-          previousItems: items,
+    const requestBody = {
+      prompt: userPrompt.trim(),
+      budget: effectiveBudget,
+      scope: storeScope ?? null,
+      currency: "AUD",
+      history,
+      previousItems: previousItemsForRequest,
+    };
+
+    let firstSignal = false;
+    const markFirstSignal = () => {
+      if (firstSignal) return;
+      firstSignal = true;
+      // Drop the "Composing..." dots the moment the model commits its
+      // first piece — items and the reply itself are about to land.
+      setComposing(false);
+    };
+
+    try {
+      const ok = await streamCompose(requestBody, {
+        onReply: (text) => {
+          markFirstSignal();
+          setTurns((prev) => {
+            const last = prev[prev.length - 1];
+            if (last && last.role === "concierge") {
+              return [...prev.slice(0, -1), { role: "concierge", content: text }];
+            }
+            return [...prev, { role: "concierge", content: text }];
+          });
         },
-      },
-      {
-        onSuccess: (data) => {
+        onNarrative: (text) => {
+          markFirstSignal();
+          setLatestNarrative(text);
+        },
+        onItem: (item) => {
+          markFirstSignal();
+          setItems((prev) => {
+            if (prev.some((p) => p.id === item.id)) return prev;
+            return [...prev, item];
+          });
+          setRevealCount((c) => c + 1);
+          setHasComposed(true);
+        },
+        onDone: (data) => {
+          // Reconcile against the canonical, budget-enforced final list.
           setItems(data.items);
           setLatestNarrative(data.narrative || "");
           setLatestSubtotal(data.subtotal ?? 0);
           setLatestRemainder(data.remainder ?? 0);
           setLatestBudget(data.budget ?? null);
           setLatestCurrency(data.currency ?? "AUD");
-          setRevealCount(0);
-          setTurns([
-            ...nextTurns,
-            { role: "concierge", content: data.reply || data.narrative },
-          ]);
+          setRevealCount(data.items.length);
           setHasComposed(true);
-          setComposing(false);
-          // Only consume a follow-up turn on a successful response, so
-          // failed attempts (network/LLM errors) don't burn the quota.
-          if (isFollowUp) setFollowCount((c) => c + 1);
-          setTimeout(() => followRef.current?.focus(), 800);
+          setTurns((prev) => {
+            const reply = data.reply || data.narrative;
+            const last = prev[prev.length - 1];
+            if (last && last.role === "concierge") {
+              return [...prev.slice(0, -1), { role: "concierge", content: reply }];
+            }
+            return [...prev, { role: "concierge", content: reply }];
+          });
         },
-        onError: () => {
-          setTurns([
-            ...nextTurns,
-            {
-              role: "concierge",
-              content:
-                "The concierge has stepped away for a moment. Try once more — perhaps with a touch more detail.",
-            },
-          ]);
-          setComposing(false);
-        },
-      },
-    );
+      });
+      if (ok) {
+        setComposing(false);
+        if (isFollowUp) setFollowCount((c) => c + 1);
+        setTimeout(() => followRef.current?.focus(), 800);
+        return;
+      }
+      // Stream produced nothing usable — fall back to the non-streaming
+      // endpoint. Restore the prior items so the fallback's previousItems
+      // payload matches what the user last saw.
+      setItems(previousItemsForRequest);
+      runFallback(requestBody, nextTurns, isFollowUp);
+    } catch {
+      setItems(previousItemsForRequest);
+      runFallback(requestBody, nextTurns, isFollowUp);
+    }
   };
 
   const onFirstSend = () => {
@@ -510,6 +599,117 @@ function Typewriter({ text }: { text: string }) {
       </AnimatePresence>
     </p>
   );
+}
+
+type StreamHandlers = {
+  onReply: (text: string) => void;
+  onNarrative: (text: string) => void;
+  onItem: (item: ConciergeItem) => void;
+  onDone: (data: {
+    items: ConciergeItem[];
+    narrative: string;
+    reply: string;
+    subtotal: number;
+    remainder: number;
+    budget: number | null;
+    currency: string;
+  }) => void;
+};
+
+// Consume the SSE concierge stream. Returns true when the server emitted
+// at least one usable signal (a reply, narrative, or item) — in which
+// case the caller should NOT fall back to the non-streaming endpoint.
+// Returns false on transport failure or empty/error stream so the caller
+// can retry against `/api/concierge/compose`.
+async function streamCompose(
+  body: unknown,
+  handlers: StreamHandlers,
+): Promise<boolean> {
+  let response: Response;
+  try {
+    response = await fetch("/api/concierge/compose/stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return false;
+  }
+  if (!response.ok || !response.body) return false;
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let sawAnything = false;
+  let sawDone = false;
+  let sawError = false;
+
+  const handleEvent = (eventName: string, dataStr: string) => {
+    let data: unknown;
+    try {
+      data = JSON.parse(dataStr);
+    } catch {
+      return;
+    }
+    if (eventName === "reply" && data && typeof (data as { text?: unknown }).text === "string") {
+      sawAnything = true;
+      handlers.onReply((data as { text: string }).text);
+    } else if (eventName === "narrative" && data && typeof (data as { text?: unknown }).text === "string") {
+      sawAnything = true;
+      handlers.onNarrative((data as { text: string }).text);
+    } else if (eventName === "item" && data && typeof (data as { item?: unknown }).item === "object") {
+      sawAnything = true;
+      handlers.onItem((data as { item: ConciergeItem }).item);
+    } else if (eventName === "done" && data && typeof data === "object") {
+      sawDone = true;
+      sawAnything = true;
+      handlers.onDone(data as Parameters<StreamHandlers["onDone"]>[0]);
+    } else if (eventName === "error") {
+      sawError = true;
+    }
+  };
+
+  const drainBuffer = () => {
+    let sep = buffer.indexOf("\n\n");
+    while (sep !== -1) {
+      const chunk = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+      let eventName = "message";
+      const dataLines: string[] = [];
+      for (const rawLine of chunk.split("\n")) {
+        if (!rawLine || rawLine.startsWith(":")) continue;
+        if (rawLine.startsWith("event:")) {
+          eventName = rawLine.slice(6).trim();
+        } else if (rawLine.startsWith("data:")) {
+          dataLines.push(rawLine.slice(5).replace(/^ /, ""));
+        }
+      }
+      if (dataLines.length > 0) {
+        handleEvent(eventName, dataLines.join("\n"));
+      }
+      sep = buffer.indexOf("\n\n");
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      drainBuffer();
+    }
+    buffer += decoder.decode();
+    if (buffer.length > 0 && !buffer.endsWith("\n\n")) buffer += "\n\n";
+    drainBuffer();
+  } catch {
+    return false;
+  }
+
+  if (sawError && !sawDone) return false;
+  return sawAnything && sawDone;
 }
 
 function TypingDots() {
