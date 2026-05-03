@@ -129,7 +129,7 @@ export default function Receipt() {
               const titleClass =
                 "serif text-[18px] leading-tight pr-1 max-w-[70%]" +
                 (it.externalUrl && !exporting
-                  ? " text-ink hover:text-accent transition-colors duration-200"
+                  ? " text-ink hover:text-accent hover:underline underline-offset-4 decoration-accent transition-colors duration-200"
                   : "");
               const freshnessLabel = live && verified
                 ? `Live · ${verified}`

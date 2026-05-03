@@ -347,12 +347,9 @@ function CardBack({ item }: { item: Item }) {
   return (
     <div className="absolute inset-0 px-7 py-8 flex flex-col bg-card">
       <div className="eyebrow mb-6">— Why it matched —</div>
-      <p className="serif-it text-[26px] leading-snug text-ink/90 mb-6">
+      <p className="serif-it text-[26px] leading-snug text-ink/90 mb-3">
         {item.whyItMatched ?? "A close read of what you said yes to."}
       </p>
-      <div className="text-[13px] text-ink/70 leading-relaxed mb-6">
-        {item.description}
-      </div>
       {item.externalUrl && (
         <a
           href={item.externalUrl}
@@ -360,11 +357,14 @@ function CardBack({ item }: { item: Item }) {
           rel="noopener noreferrer"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="serif-it text-[18px] text-accent border-b border-accent self-start hover:text-ink hover:border-ink transition-colors duration-300"
+          className="serif-it text-[18px] text-accent border-b border-accent self-start hover:text-ink hover:border-ink transition-colors duration-300 mb-6"
         >
           {merchant ? `View at ${merchant} →` : "View →"}
         </a>
       )}
+      <div className="text-[13px] text-ink/70 leading-relaxed">
+        {item.description}
+      </div>
       <div className="mt-auto pt-6 border-t border-rule flex items-end justify-between num">
         <div>
           <div className="eyebrow mb-1">{item.location}</div>
