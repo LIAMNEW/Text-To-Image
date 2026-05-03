@@ -441,15 +441,36 @@ export default function Discounts() {
 function DiscountFront({ card }: { card: DiscountCard }) {
   const expiry = formatExpiry(card.expiresAt);
   const merchantHost = merchantOf(card.externalUrl) ?? card.merchant;
+  // If the remote image fails to load — or the image-verifier flagged it
+  // as not depicting the actual offer and blanked the URL — drop to the
+  // editorial typographic placeholder rather than render a broken image
+  // or the wrong photo entirely.
+  const [imgFailed, setImgFailed] = useState(false);
+  const showPlaceholder = imgFailed || !card.imageUrl;
   return (
     <div className="absolute inset-0 flex flex-col">
       <div className="relative h-[52%] overflow-hidden bg-rule">
-        <img
-          src={card.imageUrl}
-          alt={card.title}
-          draggable={false}
-          className="w-full h-full object-cover select-none"
-        />
+        {showPlaceholder ? (
+          <div className="w-full h-full bg-card paper-noise flex flex-col items-center justify-center px-8 text-center">
+            <div className="eyebrow text-mute mb-3">— {card.category} —</div>
+            <div className="serif-it text-[24px] leading-tight text-ink/55 line-clamp-3">
+              {card.title}
+            </div>
+            <div className="mt-4 h-px w-12 bg-accent/60" />
+            <div className="eyebrow text-mute num mt-3">{card.location}</div>
+          </div>
+        ) : (
+          <img
+            src={card.imageUrl}
+            alt={card.title}
+            draggable={false}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover select-none"
+          />
+        )}
         {/* corner badge */}
         <div className="absolute top-3 left-3">
           <div className="bg-accent text-paper px-2 py-1 serif text-[18px] leading-none num">

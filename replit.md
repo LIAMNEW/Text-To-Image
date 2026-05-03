@@ -15,6 +15,11 @@ Editorial / private members' club. Paper `#F4F1EB`, ink `#1A1814`, accent red `#
 - `lib/api-client-react`, `lib/api-zod` — Generated.
 - `lib/integrations-anthropic-ai` — Anthropic SDK wrapper using Replit AI integration env (`AI_INTEGRATIONS_ANTHROPIC_BASE_URL` / `_API_KEY`). Model used: `claude-sonnet-4-6`.
 - `scripts/src/seed-items.ts` — Seed 41 curated items. Run `pnpm --filter @workspace/scripts run seed`.
+- `scripts/src/verify-images.ts` — Image-verifier CLI. Calls `POST /api/admin/verify-catalog` (bearer-auth via `REFRESH_SECRET`), merges results into `artifacts/api-server/src/lib/discounts/sources/verified-images.json`. Run `pnpm --filter @workspace/scripts run verify-images [id1,id2,...]`.
+
+## Image verification agent
+
+`artifacts/api-server/src/lib/image-verifier/` — vision-based catalog image guard. Each curated item's hand-picked `imageUrl` is checked against the merchant's own page: extracts og:image / twitter:image / JSON-LD image / `<link rel=image_src>` / hero `<img>` tags (and falls back to the merchant origin homepage), then asks Claude vision (`claude-sonnet-4-6` via the Replit Anthropic proxy, base64-only — the proxy rejects URL image sources) whether each candidate plausibly depicts the catalog row. First match wins → overlay records the merchant URL ("replaced"). If the current image already matches, "kept". If nothing matches, "rejected" with a human-readable reason; the overlay records `imageUrl: ""` so the frontend renders the typographic placeholder instead of a broken/wrong image. Notable details: HTML is parsed even on non-2xx (MONA serves 404 with a valid og:image); `Accept` header omits `avif` because Anthropic vision only supports jpeg/png/gif/webp; a same-origin `Referer` keeps Unsplash from serving HTML error pages. Admin endpoints `POST /api/admin/verify-image/:id` and `POST /api/admin/verify-catalog?ids=…` are bearer-auth gated by `REFRESH_SECRET`. Overlay applied at module load in `discounts/sources/curated.ts` via `applyOverlay()` and exposed through `getCuratedItems()`. Discounts page (`Discounts.tsx`) and Stack page both fall back to the same editorial typographic placeholder when `imageUrl` is empty or the `<img>` errors.
 
 ## Algorithms
 
