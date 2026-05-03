@@ -34,6 +34,8 @@ Editorial / private members' club. Paper `#F4F1EB`, ink `#1A1814`, accent red `#
 
 ## Sound design
 
+**ADR (intentional):** the original sketch called for a single lazy `AudioContext` decoded into shared `AudioBuffer`s. We deliberately ship a pooled `HTMLAudioElement` engine instead because (a) the cues are short MP3s, not procedural audio, so we get nothing from `AudioContext`'s graph; (b) `<audio>` decoding is browser-managed and free; (c) a 3-element pool per cue handles the printer-row stagger (90ms) without allocations and without holding an `AudioContext` open after the share page is closed; (d) autoplay-policy gating (silent on `/r/:slug` until interaction) is identical between the two approaches because we just swallow the `.play()` rejection.
+
 `artifacts/splurge/src/lib/sound.ts` exposes `useSound()` and `playSound(name)` for `swipe | commit | print`. Three royalty-free MP3s live in `artifacts/splurge/public/sounds/` (`swipe.mp3`, `commit.mp3`, `print-row.mp3`) — generated in-house with `ffmpeg` (band-passed white-noise envelopes for swipe/print, low-frequency thump for commit), so there's no licensing concern. Each cue has a small pre-decoded `HTMLAudioElement` pool (`POOL_SIZE = 3`) for rapid overlap (the printer-row stagger fires every 90ms). Preference persisted to `localStorage` key `splurge-sound` (default on). Auto-mutes when the system reports `prefers-reduced-motion: reduce`. Browser autoplay policy is respected — `.play()` rejections are swallowed, so the public `/r/:slug` page is silent until the visitor interacts. The `<SoundToggle />` mute button is in the eyebrow row of `/stack`, `/discounts`, `/concierge`, and `/receipt`.
 
 ## OG / share unfurls

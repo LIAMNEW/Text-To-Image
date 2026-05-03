@@ -113,7 +113,8 @@ router.get("/receipts/:slug", async (req, res) => {
     return;
   }
   const payload = row.payload as SharedReceiptPayload;
-  res.set("Cache-Control", "public, max-age=60, s-maxage=300");
+  // Slugs are immutable once minted, so cache aggressively.
+  res.set("Cache-Control", "public, max-age=86400, s-maxage=604800, immutable");
   res.json({
     slug: row.slug,
     items: payload.items,
@@ -185,7 +186,7 @@ router.get("/receipts/:slug/og.svg", async (req, res) => {
   }
   const svg = buildOgSvg(row.payload as SharedReceiptPayload);
   res.set("Content-Type", "image/svg+xml; charset=utf-8");
-  res.set("Cache-Control", "public, max-age=300, s-maxage=3600");
+  res.set("Cache-Control", "public, max-age=86400, s-maxage=604800, immutable");
   res.send(svg);
 });
 
@@ -214,7 +215,7 @@ router.get("/receipts/:slug/og.png", async (req, res) => {
     });
     const png = resvg.render().asPng();
     res.set("Content-Type", "image/png");
-    res.set("Cache-Control", "public, max-age=300, s-maxage=3600");
+    res.set("Cache-Control", "public, max-age=86400, s-maxage=604800, immutable");
     res.send(png);
   } catch (err) {
     req.log.error({ err }, "Failed to render PNG OG card");
@@ -545,7 +546,8 @@ sharedPageRouter.get("/r/:slug", async (req, res) => {
     payload: row.payload as SharedReceiptPayload,
     createdAt: row.createdAt,
   });
-  res.set("Cache-Control", "public, max-age=60, s-maxage=300");
+  // Public, anonymous, immutable per slug — let the CDN hold it for a week.
+  res.set("Cache-Control", "public, max-age=3600, s-maxage=604800");
   res.type("html").send(html);
 });
 
