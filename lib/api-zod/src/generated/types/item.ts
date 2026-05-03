@@ -5,6 +5,7 @@
  * SPLURGE API
  * OpenAPI spec version: 0.1.0
  */
+import type { ItemPriceSource } from "./itemPriceSource";
 import type { VibeVector } from "./vibeVector";
 
 export interface Item {
@@ -19,8 +20,12 @@ export interface Item {
   imageUrl: string;
   /** @nullable */
   externalUrl?: string | null;
-  priceSource: string;
-  /** @nullable */
+  /** Where the price came from. 'curated' = editorial baseline, 'live' = refreshed from merchant within 7 days, 'stale' = refresh attempted but failed or last-known is older than the freshness window. */
+  priceSource: ItemPriceSource;
+  /**
+   * ISO timestamp of the last successful or attempted refresh. Null for curated items that have not been refreshed.
+   * @nullable
+   */
   lastVerifiedAt?: string | null;
   vibeVector: VibeVector;
   /** @nullable */

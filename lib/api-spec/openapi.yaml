@@ -151,8 +151,11 @@ components:
           type: ["string", "null"]
         priceSource:
           type: string
+          enum: [curated, live, stale]
+          description: "Where the price came from. 'curated' = editorial baseline, 'live' = refreshed from merchant within 7 days, 'stale' = refresh attempted but failed or last-known is older than the freshness window."
         lastVerifiedAt:
           type: ["string", "null"]
+          description: "ISO timestamp of the last successful or attempted refresh. Null for curated items that have not been refreshed."
         vibeVector:
           $ref: "#/components/schemas/VibeVector"
         whyItMatched:
@@ -225,6 +228,7 @@ components:
           type: ["string", "null"]
         priceSource:
           type: string
+          enum: [curated, live, stale]
         lastVerifiedAt:
           type: ["string", "null"]
       required:

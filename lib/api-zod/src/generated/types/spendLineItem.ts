@@ -5,6 +5,7 @@
  * SPLURGE API
  * OpenAPI spec version: 0.1.0
  */
+import type { SpendLineItemPriceSource } from "./spendLineItemPriceSource";
 
 export interface SpendLineItem {
   id: number;
@@ -15,7 +16,7 @@ export interface SpendLineItem {
   location: string;
   /** @nullable */
   externalUrl?: string | null;
-  priceSource: string;
+  priceSource: SpendLineItemPriceSource;
   /** @nullable */
   lastVerifiedAt?: string | null;
 }

@@ -65,8 +65,17 @@ export const GetStackResponseItem = zod.object({
   scope: zod.string(),
   imageUrl: zod.string(),
   externalUrl: zod.string().nullish(),
-  priceSource: zod.string(),
-  lastVerifiedAt: zod.string().nullish(),
+  priceSource: zod
+    .enum(["curated", "live", "stale"])
+    .describe(
+      "Where the price came from. 'curated' = editorial baseline, 'live' = refreshed from merchant within 7 days, 'stale' = refresh attempted but failed or last-known is older than the freshness window.",
+    ),
+  lastVerifiedAt: zod
+    .string()
+    .nullish()
+    .describe(
+      "ISO timestamp of the last successful or attempted refresh. Null for curated items that have not been refreshed.",
+    ),
   vibeVector: zod.object({
     luxury: zod.number(),
     social: zod.number(),
@@ -97,7 +106,7 @@ export const ComposeSpendResponse = zod.object({
       category: zod.string(),
       location: zod.string(),
       externalUrl: zod.string().nullish(),
-      priceSource: zod.string(),
+      priceSource: zod.enum(["curated", "live", "stale"]),
       lastVerifiedAt: zod.string().nullish(),
     }),
   ),

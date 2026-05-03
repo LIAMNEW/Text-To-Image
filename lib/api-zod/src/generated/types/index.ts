@@ -8,8 +8,10 @@
 
 export * from "./healthStatus";
 export * from "./item";
+export * from "./itemPriceSource";
 export * from "./moodImage";
 export * from "./spendLineItem";
+export * from "./spendLineItemPriceSource";
 export * from "./spendRequest";
 export * from "./spendResponse";
 export * from "./stackRequest";

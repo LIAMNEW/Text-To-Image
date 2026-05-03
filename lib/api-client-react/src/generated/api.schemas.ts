@@ -25,6 +25,18 @@ export interface MoodImage {
   vibe: VibeVector;
 }
 
+/**
+ * Where the price came from. 'curated' = editorial baseline, 'live' = refreshed from merchant within 7 days, 'stale' = refresh attempted but failed or last-known is older than the freshness window.
+ */
+export type ItemPriceSource =
+  (typeof ItemPriceSource)[keyof typeof ItemPriceSource];
+
+export const ItemPriceSource = {
+  curated: "curated",
+  live: "live",
+  stale: "stale",
+} as const;
+
 export interface Item {
   id: number;
   category: string;
@@ -37,8 +49,12 @@ export interface Item {
   imageUrl: string;
   /** @nullable */
   externalUrl?: string | null;
-  priceSource: string;
-  /** @nullable */
+  /** Where the price came from. 'curated' = editorial baseline, 'live' = refreshed from merchant within 7 days, 'stale' = refresh attempted but failed or last-known is older than the freshness window. */
+  priceSource: ItemPriceSource;
+  /**
+   * ISO timestamp of the last successful or attempted refresh. Null for curated items that have not been refreshed.
+   * @nullable
+   */
   lastVerifiedAt?: string | null;
   vibeVector: VibeVector;
   /** @nullable */
@@ -60,6 +76,15 @@ export interface SpendRequest {
   itemIds: number[];
 }
 
+export type SpendLineItemPriceSource =
+  (typeof SpendLineItemPriceSource)[keyof typeof SpendLineItemPriceSource];
+
+export const SpendLineItemPriceSource = {
+  curated: "curated",
+  live: "live",
+  stale: "stale",
+} as const;
+
 export interface SpendLineItem {
   id: number;
   title: string;
@@ -69,7 +94,7 @@ export interface SpendLineItem {
   location: string;
   /** @nullable */
   externalUrl?: string | null;
-  priceSource: string;
+  priceSource: SpendLineItemPriceSource;
   /** @nullable */
   lastVerifiedAt?: string | null;
 }
